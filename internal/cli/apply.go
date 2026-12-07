@@ -66,7 +66,10 @@ Examples:
 // applyAWSCmd applies the plan changes of AWS resources only.
 var applyAWSCmd = newProviderCommand(providerAWS, "aws", nil, "Apply the planned changes to AWS resources only", `  tagctl apply aws
   tagctl apply aws --role arn:aws:iam::123456789012:role/TagctlApply --mfa`,
-	runApply, addApplyFlags, addAWSAuthFlags)
+	runApply, addApplyFlags, func(cmd *cobra.Command) {
+		addAWSAuthFlags(cmd)
+		addOrganizationFlags(cmd)
+	})
 
 // applyKubernetesCmd applies the plan changes of Kubernetes resources only.
 var applyKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{providerKubernetes}, "Apply the planned changes to Kubernetes resources only", `  tagctl apply k8s
@@ -156,6 +159,8 @@ func runApply(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+
+	limitOrganizationToPlan(cfg, plan)
 
 	// A mock apply is used when asked for, or when no provider is configured.
 	simulated := useMock || !hasConfiguredProviders(cfg)

@@ -214,6 +214,16 @@ tagctl scan k8s --context prod --namespace app
   On `scan aws` and `scan`: AWS region(s) to leave out, of `--region` or of every enabled region; added to `exclude_regions` of every account. A region in both `--region` and `--exclude-region` is rejected
 </ParamField>
 
+<a id="organization-flags"></a>
+
+<ParamField path="--org-role" type="string">
+  On `aws` (`scan`, `apply`, `auth`): scan every active account of the AWS Organization through this role name in each. `--profile` then selects the base credentials that list the organization, and `--external-id`, `--session-duration`, `--role-session-name` and `--mfa-serial` refine every member's role; `--role` and `--mfa` are rejected. Sets `clouds.aws_organization`; see [Using AWS Organizations](/providers/aws#using-aws-organizations)
+</ParamField>
+
+<ParamField path="--account, --exclude-account, --exclude-ou" type="string[]">
+  On `aws`, with an organization: only these account ids, leave these out, leave out the accounts below these OUs (nested OUs included). Rejected without `--org-role` or `aws_organization`
+</ParamField>
+
 <ParamField path="--resource-type" type="string[]" default="every type">
   Only evaluate and report resource types matching this glob (`aws_s3_*`, `aws_instance`); repeat the flag to add more. The syntax is the one `ignore.resources` uses (Go `path.Match`: `*`, `?`, `[a-z]`), a comma is not a separator, and a malformed glob is rejected before anything is scanned. `ignore` rules still apply to what is left. See [Scanning some resource types](#scanning-some-resource-types)
 </ParamField>
@@ -1093,6 +1103,9 @@ action it allows can still be denied at scan time.
 <ParamField path="--apply" type="boolean" default="false">
   Also check the permissions `apply` needs (`auth check` only)
 </ParamField>
+
+`--org-role`, `--account`, `--exclude-account` and `--exclude-ou` check every
+member account of an organization, as on [scan](#organization-flags).
 
 | Exit code | Meaning |
 |---|---|

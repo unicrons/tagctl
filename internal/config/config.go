@@ -55,7 +55,12 @@ type NormalizeConfig struct {
 
 // CloudsConfig contains cloud provider configurations.
 type CloudsConfig struct {
-	AWS        AWSAccounts         `yaml:"aws" mapstructure:"aws"`
+	AWS AWSAccounts `yaml:"aws" mapstructure:"aws"`
+
+	// AWSOrganization scans every active member account of an AWS
+	// Organization through a role of the same name in each.
+	AWSOrganization *AWSOrganization `yaml:"aws_organization" mapstructure:"aws_organization"`
+
 	GCP        []GCPAccount        `yaml:"gcp" mapstructure:"gcp"`
 	Azure      []AzureAccount      `yaml:"azure" mapstructure:"azure"`
 	Kubernetes []KubernetesCluster `yaml:"kubernetes" mapstructure:"kubernetes"`
@@ -178,6 +183,94 @@ type AWSAccount struct {
 
 	// Unknown collects keys that are not part of the schema.
 	Unknown map[string]any `yaml:",inline" mapstructure:",remain"`
+}
+
+// AWSOrganization discovers the accounts of an AWS Organization. Each active
+// member account becomes an AWSAccount that assumes RoleName in it with the
+// credentials of Profile, which must be able to list the organization (the
+// management account or a delegated administrator).
+type AWSOrganization struct {
+	// Profile holds the base credentials; empty means the SDK default chain.
+	Profile string `yaml:"profile" mapstructure:"profile"`
+
+	// RoleName is the role assumed in every member account.
+	RoleName string `yaml:"role_name" mapstructure:"role_name"`
+
+	// ExternalID, SessionDuration, RoleSessionName and MFASerial refine the
+	// AssumeRole call as they do on an account.
+	ExternalID      string `yaml:"external_id" mapstructure:"external_id"`
+	SessionDuration int    `yaml:"session_duration" mapstructure:"session_duration"`
+	RoleSessionName string `yaml:"role_session_name" mapstructure:"role_session_name"`
+	MFASerial       string `yaml:"mfa_serial" mapstructure:"mfa_serial"`
+
+	// Accounts, when set, keeps only these account ids.
+	Accounts []string `yaml:"accounts" mapstructure:"accounts"`
+
+	// ExcludeAccounts and ExcludeOUs leave accounts out, the OUs with every
+	// account below them.
+	ExcludeAccounts []string `yaml:"exclude_accounts" mapstructure:"exclude_accounts"`
+	ExcludeOUs      []string `yaml:"exclude_ous" mapstructure:"exclude_ous"`
+
+	// Regions, ExcludeRegions and RetriesMaxAttempts apply to every account.
+	Regions            []string `yaml:"regions" mapstructure:"regions"`
+	ExcludeRegions     []string `yaml:"exclude_regions" mapstructure:"exclude_regions"`
+	RetriesMaxAttempts int      `yaml:"retries_max_attempts" mapstructure:"retries_max_attempts"`
+
+	// Unknown collects keys that are not part of the schema.
+	Unknown map[string]any `yaml:",inline" mapstructure:",remain"`
+}
+
+// Account returns the account entry of one member account, in the partition
+// the organization reported.
+func (o AWSOrganization) Account(partition, accountID string) AWSAccount {
+	return AWSAccount{
+		Profile:            o.Profile,
+		RoleARN:            fmt.Sprintf("arn:%s:iam::%s:role/%s", partition, accountID, o.RoleName),
+		ExternalID:         o.ExternalID,
+		SessionDuration:    o.SessionDuration,
+		RoleSessionName:    o.RoleSessionName,
+		MFASerial:          o.MFASerial,
+		Regions:            o.Regions,
+		ExcludeRegions:     o.ExcludeRegions,
+		RetriesMaxAttempts: o.RetriesMaxAttempts,
+	}
+}
+
+// validate checks the organization block, through the account entry its
+// members get.
+func (o AWSOrganization) validate() error {
+	for key := range o.Unknown {
+		return fmt.Errorf("aws_organization: unknown field %q", key)
+	}
+	if o.RoleName == "" {
+		return errors.New("aws_organization: role_name is required")
+	}
+	if !awsRoleNamePattern.MatchString(o.RoleName) {
+		return fmt.Errorf("aws_organization: invalid role_name %q", o.RoleName)
+	}
+	for field, ids := range map[string][]string{"accounts": o.Accounts, "exclude_accounts": o.ExcludeAccounts} {
+		for _, id := range ids {
+			if !awsAccountIDPattern.MatchString(id) {
+				return fmt.Errorf("aws_organization: invalid %s entry %q, want a 12-digit account id", field, id)
+			}
+		}
+	}
+	for _, ou := range o.ExcludeOUs {
+		if !awsOUPattern.MatchString(ou) {
+			return fmt.Errorf("aws_organization: invalid exclude_ous entry %q, want ou-xxxx-xxxxxxxx", ou)
+		}
+	}
+	// A member account is an account entry with a role: its checks apply.
+	member := o.Account("aws", "000000000000")
+	for _, check := range []func(int) error{member.validateRole, member.validateRegions} {
+		if err := check(0); err != nil {
+			return fmt.Errorf("aws_organization: %s", strings.TrimPrefix(err.Error(), "aws[0]: "))
+		}
+	}
+	if o.RetriesMaxAttempts < 0 {
+		return errors.New("aws_organization: retries_max_attempts must be at least 1 (0 keeps the default)")
+	}
+	return nil
 }
 
 // GCPAccount represents a GCP project configuration.
@@ -421,6 +514,9 @@ const (
 var (
 	awsRoleARNPattern   = regexp.MustCompile(`^arn:aws[a-z-]*:iam::\d{12}:role/[\w+=,.@/-]+$`)
 	awsMFASerialPattern = regexp.MustCompile(`^arn:aws[a-z-]*:iam::\d{12}:mfa/[\w+=,.@/-]+$`)
+	awsRoleNamePattern  = regexp.MustCompile(`^[\w+=,.@-]{1,64}$`)
+	awsAccountIDPattern = regexp.MustCompile(`^\d{12}$`)
+	awsOUPattern        = regexp.MustCompile(`^ou-[0-9a-z]{4,32}-[0-9a-z]{8,32}$`)
 )
 
 // awsRegionPattern matches region codes such as us-east-1, eu-west-2,
@@ -663,6 +759,11 @@ func validateGlob(pattern string) error {
 // use the SDK default chain (environment, SSO...), but only one account can do
 // so unless it assumes a role: the chain identifies a single account.
 func (c *Config) validateAWS() error {
+	if c.Clouds.AWSOrganization != nil {
+		if err := c.Clouds.AWSOrganization.validate(); err != nil {
+			return err
+		}
+	}
 	for i, acc := range c.Clouds.AWS {
 		if err := acc.validateKeys(i); err != nil {
 			return err

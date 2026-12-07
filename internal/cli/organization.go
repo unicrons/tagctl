@@ -1,0 +1,226 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/spf13/cobra"
+
+	"github.com/unicrons/tagctl/internal/config"
+	"github.com/unicrons/tagctl/internal/log"
+	"github.com/unicrons/tagctl/internal/provider"
+	"github.com/unicrons/tagctl/internal/provider/aws"
+	"github.com/unicrons/tagctl/internal/types"
+)
+
+const (
+	flagOrgRole        = "org-role"
+	flagAccount        = "account"
+	flagExcludeAccount = "exclude-account"
+	flagExcludeOU      = "exclude-ou"
+
+	// maxConcurrentAccountInits bounds the member accounts connected at once.
+	maxConcurrentAccountInits = 8
+)
+
+// organizationAccounts lists the selected member accounts; tests replace it.
+var organizationAccounts = aws.OrganizationAccounts
+
+// addOrganizationFlags registers the AWS Organization flags.
+func addOrganizationFlags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.String(flagOrgRole, "", "scan every active account of the AWS Organization through this role name in each")
+	f.StringSlice(flagAccount, nil, "with an organization: only these account ids")
+	f.StringSlice(flagExcludeAccount, nil, "with an organization: leave these account ids out")
+	f.StringSlice(flagExcludeOU, nil, "with an organization: leave out the accounts below these OUs (ou-...)")
+}
+
+// organizationFlags are the organization fields set through flags.
+type organizationFlags struct {
+	roleName                             string
+	accounts, excludeAccounts, excludeOU []string
+}
+
+func readOrganizationFlags(cmd *cobra.Command) organizationFlags {
+	f := cmd.Flags()
+	var flags organizationFlags
+	flags.roleName, _ = f.GetString(flagOrgRole)
+	flags.accounts, _ = f.GetStringSlice(flagAccount)
+	flags.excludeAccounts, _ = f.GetStringSlice(flagExcludeAccount)
+	flags.excludeOU, _ = f.GetStringSlice(flagExcludeOU)
+	return flags
+}
+
+// applyOrganizationFlags creates or updates the organization block from the
+// flags. With an organization, the AWS identity flags describe its base
+// credentials and role instead of a single account: --profile selects the
+// base profile and --external-id and friends refine the role of every member;
+// --role and --mfa are rejected, the role being named by --org-role.
+// It reports whether the organization took the identity flags.
+func applyOrganizationFlags(cfg *config.Config, flags organizationFlags, identity config.AWSAccount) (bool, error) {
+	filters := len(flags.accounts) > 0 || len(flags.excludeAccounts) > 0 || len(flags.excludeOU) > 0
+	if flags.roleName == "" && cfg.Clouds.AWSOrganization == nil {
+		if filters {
+			return false, fmt.Errorf("--%s, --%s and --%s need an organization: pass --%s or add aws_organization to tagctl.yaml",
+				flagAccount, flagExcludeAccount, flagExcludeOU, flagOrgRole)
+		}
+		return false, nil
+	}
+	if identity.RoleARN != "" {
+		return false, fmt.Errorf("--role names one account; with an organization the role is --%s or aws_organization.role_name", flagOrgRole)
+	}
+	if identity.MFA {
+		return false, errors.New("--mfa cannot find a device for every member account; pass --mfa-serial")
+	}
+
+	if cfg.Clouds.AWSOrganization == nil {
+		cfg.Clouds.AWSOrganization = &config.AWSOrganization{}
+	}
+	org := cfg.Clouds.AWSOrganization
+	if flags.roleName != "" {
+		org.RoleName = flags.roleName
+	}
+	if len(flags.accounts) > 0 {
+		org.Accounts = flags.accounts
+	}
+	org.ExcludeAccounts = appendNew(org.ExcludeAccounts, flags.excludeAccounts)
+	org.ExcludeOUs = appendNew(org.ExcludeOUs, flags.excludeOU)
+	if identity.Profile != "" {
+		org.Profile = identity.Profile
+	}
+	if identity.ExternalID != "" {
+		org.ExternalID = identity.ExternalID
+	}
+	if identity.SessionDuration != 0 {
+		org.SessionDuration = identity.SessionDuration
+	}
+	if identity.RoleSessionName != "" {
+		org.RoleSessionName = identity.RoleSessionName
+	}
+	if identity.MFASerial != "" {
+		org.MFASerial = identity.MFASerial
+	}
+	if identity.RetriesMaxAttempts > 0 {
+		org.RetriesMaxAttempts = identity.RetriesMaxAttempts
+	}
+	return true, cfg.Validate()
+}
+
+func appendNew(list, add []string) []string {
+	for _, v := range add {
+		if !slices.Contains(list, v) {
+			list = append(list, v)
+		}
+	}
+	return list
+}
+
+// limitOrganizationToPlan keeps the member accounts a plan writes to, so
+// apply connects to no other account. Without one, the organization is dropped.
+func limitOrganizationToPlan(cfg *config.Config, plan *types.Plan) {
+	org := cfg.Clouds.AWSOrganization
+	if org == nil {
+		return
+	}
+	var accounts []string
+	for _, change := range plan.Changes {
+		id := change.Resource.Account
+		if change.Resource.Provider != providerAWS || slices.Contains(accounts, id) {
+			continue
+		}
+		if len(org.Accounts) == 0 || slices.Contains(org.Accounts, id) {
+			accounts = append(accounts, id)
+		}
+	}
+	if len(accounts) == 0 {
+		cfg.Clouds.AWSOrganization = nil
+		return
+	}
+	org.Accounts = accounts
+}
+
+// member is one account of the organization and its account entry.
+type member struct {
+	aws.OrganizationAccount
+	account config.AWSAccount
+}
+
+// organizationMembers lists the member accounts to connect to, leaving out
+// those clouds.aws already names through a role.
+func organizationMembers(ctx context.Context, cfg *config.Config, regionOverride []string) ([]member, error) {
+	org := cfg.Clouds.AWSOrganization
+	if org == nil {
+		return nil, nil
+	}
+	accounts, err := organizationAccounts(ctx, *org)
+	if err != nil {
+		return nil, fmt.Errorf("listing the accounts of the organization: %w", err)
+	}
+
+	configured := map[string]bool{}
+	for _, acc := range cfg.Clouds.AWS {
+		if parts := strings.Split(acc.RoleARN, ":"); len(parts) > 4 {
+			configured[parts[4]] = true
+		}
+	}
+
+	members := make([]member, 0, len(accounts))
+	for _, a := range accounts {
+		if configured[a.ID] {
+			log.Info("Providers: Organization account %s is already configured in clouds.aws", a.ID)
+			continue
+		}
+		entry := org.Account(a.Partition, a.ID)
+		if len(regionOverride) > 0 {
+			entry.Regions = regionOverride
+		}
+		members = append(members, member{OrganizationAccount: a, account: entry})
+	}
+	return members, nil
+}
+
+// connectMembers connects to every member account, at most
+// maxConcurrentAccountInits at once. A member that cannot be reached is
+// returned with its error, so one missing role does not stop the others.
+func connectMembers(ctx context.Context, members []member) []connection {
+	conns := make([]connection, len(members))
+	slots := make(chan struct{}, maxConcurrentAccountInits)
+	var wg sync.WaitGroup
+	for i, m := range members {
+		label := providerAWS + " " + m.ID
+		if m.Name != "" {
+			label += " (" + m.Name + ")"
+		}
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			p, err := newAWSProvider(ctx, m.account)
+			conns[i] = connection{label: label, account: m.ID, provider: p, err: err}
+		})
+	}
+	wg.Wait()
+	return conns
+}
+
+// unreachableAccount stands for a member account tagctl could not connect
+// to: listing it fails, so the scan is partial, and so does tagging it.
+type unreachableAccount struct {
+	account string
+	err     error
+}
+
+func (u unreachableAccount) Name() string      { return providerAWS }
+func (u unreachableAccount) AccountID() string { return u.account }
+func (u unreachableAccount) ListResources(context.Context) ([]types.Resource, error) {
+	return nil, fmt.Errorf("account %s: %w", u.account, u.err)
+}
+func (u unreachableAccount) ApplyTags(context.Context, string, map[string]string) error {
+	return fmt.Errorf("account %s: %w", u.account, u.err)
+}
+func (u unreachableAccount) Target() provider.Target {
+	return provider.Target{Provider: providerAWS, Account: u.account, Identity: "-", Via: "unreachable", Scope: []string{"-"}, ScopeKind: provider.ScopeRegions}
+}

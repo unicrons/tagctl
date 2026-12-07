@@ -114,6 +114,12 @@ func applyRegionFlags(cfg *config.Config, regions, excluded []string) error {
 	if len(regions) == 0 && len(excluded) == 0 {
 		return nil
 	}
+	if org := cfg.Clouds.AWSOrganization; org != nil {
+		if len(regions) > 0 {
+			org.Regions = slices.Clone(regions)
+		}
+		org.ExcludeRegions = appendNew(org.ExcludeRegions, excluded)
+	}
 	for i := range cfg.Clouds.AWS {
 		acc := &cfg.Clouds.AWS[i]
 		if len(regions) > 0 {
