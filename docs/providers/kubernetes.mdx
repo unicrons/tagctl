@@ -128,6 +128,46 @@ tagctl apply    # patch the labels
   `tagctl validate` rejects an unknown or repeated type.
 </ParamField>
 
+### Command-line flags
+
+`scan` and `apply` take the same fields as flags, so a cluster can be checked
+without a `clouds.kubernetes` entry:
+
+```bash
+# The current context of the kubeconfig, every namespace
+tagctl scan --namespace app
+
+# One context, two namespaces
+tagctl scan --context prod --namespace app --namespace backend
+
+# Several contexts of another kubeconfig: one cluster each, named after the context
+tagctl scan --kubeconfig ~/.kube/eks --context prod,staging
+
+# From a pod
+tagctl scan --kubeconfig in-cluster
+```
+
+| Flag | Field | Notes |
+|---|---|---|
+| `--kubeconfig <path\|in-cluster>` | `kubeconfig` | |
+| `--context <name>` | `context` | Repeatable or comma separated. Each context becomes a cluster whose `name` is the context name |
+| `--namespace <ns>` | `namespaces` | Repeatable or comma separated. Default: the whole cluster |
+
+The flags follow the rules of the AWS `--profile` flag:
+
+- **No cluster in the file**: one cluster per `--context`, named after it.
+  Without `--context` the kubeconfig's current context is used, and names the
+  cluster (`in-cluster` with `--kubeconfig in-cluster`).
+- **One cluster in the file**: the flags override its fields and keep its
+  `name` and `resource_types`; only one `--context` is accepted.
+- **Several clusters in the file**: the flags are rejected.
+
+The resulting config goes through the same validation as the file, so a
+repeated context fails like a repeated `name`. `--resource-type` restricts
+the types reported, as for AWS. The cluster `name` is the account a plan is
+applied to: run `apply` with the same `--context` (or the same file) that
+`scan` used.
+
 ## Errors and Partial Scans
 
 A kubeconfig that cannot be loaded, or a `context` that does not exist, stops the command before

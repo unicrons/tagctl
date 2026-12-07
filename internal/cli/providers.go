@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/unicrons/tagctl/internal/config"
@@ -41,6 +42,24 @@ func loadConfig() (*config.Config, error) {
 		return nil, err
 	}
 	log.Debug("Config: Loaded from file: %s", path)
+	return cfg, nil
+}
+
+// loadConfigWithFlags loads the config and applies the AWS and Kubernetes
+// flags of cmd to it; a command without Kubernetes flags only gets the AWS ones.
+func loadConfigWithFlags(cmd *cobra.Command) (*config.Config, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %w", err)
+	}
+	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
+		return nil, err
+	}
+	if cmd.Flags().Lookup(flagKubeconfig) != nil {
+		if err = applyKubernetesFlags(cfg, readKubernetesFlags(cmd)); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
 }
 
