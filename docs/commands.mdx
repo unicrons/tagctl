@@ -188,6 +188,10 @@ tagctl scan [flags]
   AWS region(s) to scan; overrides `regions` in the config file. If omitted, all available regions are discovered and scanned. Also filters S3 buckets by their region.
 </ParamField>
 
+<ParamField path="--exclude-region" type="string[]">
+  AWS region(s) to leave out, of `--region` or of every enabled region; added to `exclude_regions` of every account. A region in both `--region` and `--exclude-region` is rejected
+</ParamField>
+
 <ParamField path="--resource-type" type="string[]" default="every type">
   Only evaluate and report resource types matching this glob (`aws_s3_*`, `aws_instance`); repeat the flag to add more. The syntax is the one `ignore.resources` uses (Go `path.Match`: `*`, `?`, `[a-z]`), a comma is not a separator, and a malformed glob is rejected before anything is scanned. `ignore` rules still apply to what is left. See [Scanning some resource types](#scanning-some-resource-types)
 </ParamField>
@@ -198,6 +202,14 @@ tagctl scan [flags]
 
 <ParamField path="--role" type="string">
   IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
+</ParamField>
+
+<ParamField path="--mfa" type="boolean" default="false">
+  Find the MFA device for `--role` with `iam:ListMFADevices` instead of `--mfa-serial` (see [Assuming Roles](/credentials#assuming-roles))
+</ParamField>
+
+<ParamField path="--aws-retries-max-attempts" type="int" default="7">
+  Attempts per AWS call, the first included, on every account; wins over `retries_max_attempts`, `AWS_MAX_ATTEMPTS` and the profile (see [Retries](/credentials#retries))
 </ParamField>
 
 <ParamField path="--kubeconfig" type="string">
@@ -247,6 +259,10 @@ tagctl scan --region eu-west-1
 
 ```bash Scan multiple regions
 tagctl scan --region eu-west-1 --region us-east-1
+```
+
+```bash Every enabled region but some
+tagctl scan --exclude-region ap-east-1 --exclude-region me-south-1
 ```
 
 ```bash Another profile or an assumed role
@@ -640,6 +656,14 @@ without them the removals fail and the additions are still applied.
 
 <ParamField path="--role" type="string">
   IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
+</ParamField>
+
+<ParamField path="--mfa" type="boolean" default="false">
+  Find the MFA device for `--role` with `iam:ListMFADevices` instead of `--mfa-serial` (see [Assuming Roles](/credentials#assuming-roles))
+</ParamField>
+
+<ParamField path="--aws-retries-max-attempts" type="int" default="7">
+  Attempts per AWS call, the first included, on every account; wins over `retries_max_attempts`, `AWS_MAX_ATTEMPTS` and the profile (see [Retries](/credentials#retries))
 </ParamField>
 
 <ParamField path="--kubeconfig" type="string">
@@ -1114,7 +1138,8 @@ tagctl cost --fail-under 80
 | `--trend` | Split the window into periods and estimate the next one, see [Trend](#trend) |
 | `--fail-under <pct>` | Exit `1` if any tag accounts for less than this share of spend |
 | `--profile <name>`, `-p` | AWS profile (defaults to the first configured account). Cost Explorer is always called through the partition's global region (`us-east-1` in the commercial partition) |
-| `--role <arn>` | IAM role to assume; `--external-id`, `--session-duration`, `--role-session-name` and `--mfa-serial` refine it |
+| `--role <arn>` | IAM role to assume; `--external-id`, `--session-duration`, `--role-session-name`, `--mfa-serial` and `--mfa` refine it |
+| `--aws-retries-max-attempts <n>` | Attempts per AWS call, see [Retries](/credentials#retries) |
 | `--output json` | Machine-readable report instead of the table |
 | `--output csv` | One row per tag: `tag,attributed,unattributed,coverage_percent,currency`. With `--trend`, one row per tag and period |
 

@@ -161,8 +161,20 @@ type AWSAccount struct {
 	// read from stdin.
 	MFASerial string `yaml:"mfa_serial" mapstructure:"mfa_serial"`
 
+	// MFA finds the MFA device of the base identity with iam:ListMFADevices
+	// when the role requires MFA and MFASerial is not set.
+	MFA bool `yaml:"mfa" mapstructure:"mfa"`
+
 	// Regions to scan.
 	Regions []string `yaml:"regions" mapstructure:"regions"`
+
+	// ExcludeRegions are left out of Regions, or of every enabled region.
+	ExcludeRegions []string `yaml:"exclude_regions" mapstructure:"exclude_regions"`
+
+	// RetriesMaxAttempts caps the attempts of each AWS call, the first one
+	// included. 0 keeps AWS_MAX_ATTEMPTS, the profile's max_attempts or the
+	// tagctl default.
+	RetriesMaxAttempts int `yaml:"retries_max_attempts" mapstructure:"retries_max_attempts"`
 
 	// Unknown collects keys that are not part of the schema.
 	Unknown map[string]any `yaml:",inline" mapstructure:",remain"`
@@ -383,6 +395,8 @@ func (a AWSAccount) validateRole(i int) error {
 			return fmt.Errorf("aws[%d]: role_session_name requires role_arn", i)
 		case a.MFASerial != "":
 			return fmt.Errorf("aws[%d]: mfa_serial requires role_arn", i)
+		case a.MFA:
+			return fmt.Errorf("aws[%d]: mfa requires role_arn", i)
 		}
 		return nil
 	}
@@ -661,16 +675,45 @@ func (c *Config) validateAWS() error {
 			return err
 		}
 
-		seen := make(map[string]bool, len(acc.Regions))
-		for _, region := range acc.Regions {
-			if !awsRegionPattern.MatchString(region) {
-				return fmt.Errorf("aws[%d]: invalid region %q", i, region)
-			}
-			if seen[region] {
-				return fmt.Errorf("aws[%d]: region %q listed twice", i, region)
-			}
-			seen[region] = true
+		if err := acc.validateRegions(i); err != nil {
+			return err
+		}
+		if acc.RetriesMaxAttempts < 0 {
+			return fmt.Errorf("aws[%d]: retries_max_attempts must be at least 1 (0 keeps the default)", i)
 		}
 	}
 	return nil
+}
+
+// validateRegions checks the region codes of regions and exclude_regions, and
+// that no region is both scanned and excluded.
+func (a AWSAccount) validateRegions(i int) error {
+	scanned, err := regionSet(i, "region", a.Regions)
+	if err != nil {
+		return err
+	}
+	if _, err = regionSet(i, "exclude_regions", a.ExcludeRegions); err != nil {
+		return err
+	}
+	for _, region := range a.ExcludeRegions {
+		if scanned[region] {
+			return fmt.Errorf("aws[%d]: region %q is in both regions and exclude_regions", i, region)
+		}
+	}
+	return nil
+}
+
+// regionSet checks each region code and rejects one listed twice.
+func regionSet(i int, field string, regions []string) (map[string]bool, error) {
+	seen := make(map[string]bool, len(regions))
+	for _, region := range regions {
+		if !awsRegionPattern.MatchString(region) {
+			return nil, fmt.Errorf("aws[%d]: invalid %s %q", i, field, region)
+		}
+		if seen[region] {
+			return nil, fmt.Errorf("aws[%d]: %s %q listed twice", i, field, region)
+		}
+		seen[region] = true
+	}
+	return seen, nil
 }
