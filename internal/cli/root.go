@@ -78,6 +78,7 @@ func init() {
 	rootCmd.AddCommand(normalizeCmd)
 	rootCmd.AddCommand(terraformCmd)
 	rootCmd.AddCommand(costCmd)
+	rootCmd.AddCommand(authCmd)
 }
 
 func initConfig() {

@@ -433,10 +433,11 @@ var (
 	}
 	// Exported methods of this package that the regexp would mistake for SDK calls.
 	notSDKCalls = map[string]bool{"ListResources": true}
-	// Calls made with the base credentials before tagctl assumes a role, so
-	// the base identity needs them, not the TagctlScan or TagctlApply role.
-	// docs/credentials.mdx lists them.
-	baseIdentityCalls = map[string]bool{"ListMFADevices": true}
+	// Calls the shipped roles do not need: ListMFADevices is made with the
+	// base credentials before tagctl assumes a role; SimulatePrincipalPolicy
+	// and GetRole only serve 'tagctl auth check', which reports their absence
+	// instead of failing. docs/credentials.mdx and docs/commands.mdx list them.
+	baseIdentityCalls = map[string]bool{"ListMFADevices": true, "SimulatePrincipalPolicy": true, "GetRole": true}
 )
 
 // Every SDK operation the provider calls must be allowed by one of the
