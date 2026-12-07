@@ -86,7 +86,7 @@ tagctl plan        # proposes the tags to add
 tagctl apply       # writes them, after you confirm
 ```
 
-`go install` needs Go 1.26.6 or later, the version `go.mod` requires, and is
+`go install` needs Go 1.26.11 or later, the version `go.mod` requires, and is
 the way to install until the first release is tagged. After the first release,
 every [release](https://github.com/unicrons/tagctl/releases) also ships:
 
