@@ -145,7 +145,7 @@ func TestScan_KubernetesFlagsWithoutAClusterInTheConfig(t *testing.T) {
 	t.Cleanup(func() { newKubernetesProvider = original })
 
 	cfg := writeFixture(t, t.TempDir(), "tagctl.yaml", demoPolicy)
-	run := execute(t, "scan", "--config", cfg, "--no-files", "--context", "prod", "--namespace", "app")
+	run := execute(t, "scan", "k8s", "--config", cfg, "--no-files", "--context", "prod", "--namespace", "app")
 
 	if run.err != nil {
 		t.Fatalf("scan error = %v\n%s", run.err, run.stderr)
@@ -161,14 +161,14 @@ func TestScan_KubernetesFlagsWithoutAClusterInTheConfig(t *testing.T) {
 
 func TestScan_KubernetesFlagsRejectAMultiClusterConfig(t *testing.T) {
 	cfg := writeFixture(t, t.TempDir(), "tagctl.yaml", "clouds:\n  kubernetes:\n    - name: a\n    - name: b\n"+demoPolicy)
-	run := execute(t, "scan", "--config", cfg, "--no-files", "--context", "prod")
+	run := execute(t, "scan", "k8s", "--config", cfg, "--no-files", "--context", "prod")
 	if run.err == nil || !strings.Contains(run.err.Error(), "single cluster") || ExitCode(run.err) != exitError {
 		t.Errorf("scan error = %v, want the single-cluster error with exit code %d", run.err, exitError)
 	}
 }
 
 func TestKubernetesFlags_OnlyOnClusterCommands(t *testing.T) {
-	for _, cmd := range []*cobra.Command{scanCmd, applyCmd} {
+	for _, cmd := range []*cobra.Command{scanKubernetesCmd, applyKubernetesCmd} {
 		if cmd.Flags().Lookup(flagContext) == nil || cmd.Flags().Lookup(flagKubeconfig) == nil || cmd.Flags().Lookup(flagNamespace) == nil {
 			t.Errorf("%s lacks the Kubernetes flags", cmd.Name())
 		}

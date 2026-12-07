@@ -36,9 +36,17 @@ it is about to read: the identity, where its credentials came from and the
 regions or namespaces in scope. It is printed on a terminal, or anywhere with
 --log-level info; --quiet leaves it out.
 
+Every configured provider is scanned. 'tagctl scan aws' and 'tagctl scan k8s'
+scan only one, with only its flags; the AWS and Kubernetes flags of the bare
+command are deprecated in favour of them.
+
 Examples:
   # Scan all regions (default)
   tagctl scan
+
+  # Only the AWS accounts, or only the clusters
+  tagctl scan aws -p production
+  tagctl scan k8s --context prod
 
   # Scan specific region(s)
   tagctl scan --region eu-west-1
@@ -54,12 +62,12 @@ Examples:
   tagctl scan --config production.yaml
 
   # Pick the AWS profile or assume a role without touching the config
-  tagctl scan --profile production
-  tagctl scan --role arn:aws:iam::123456789012:role/TagctlScan --external-id 1234
+  tagctl scan aws --profile production
+  tagctl scan aws --role arn:aws:iam::123456789012:role/TagctlScan --external-id 1234
 
   # Scan a cluster without a clouds.kubernetes entry, or several contexts
-  tagctl scan --context prod --namespace app --namespace backend
-  tagctl scan --kubeconfig ~/.kube/eks --context prod,staging
+  tagctl scan k8s --context prod --namespace app --namespace backend
+  tagctl scan k8s --kubeconfig ~/.kube/eks --context prod,staging
 
   # Output as JSON
   tagctl scan --output json
@@ -76,20 +84,46 @@ Examples:
 	RunE: runScan,
 }
 
+// scanAWSCmd scans the AWS accounts only.
+var scanAWSCmd = newProviderCommand(providerAWS, "aws", nil, "Scan AWS accounts only", `  tagctl scan aws
+  tagctl scan aws -p production --region eu-west-1
+  tagctl scan aws --role arn:aws:iam::123456789012:role/TagctlScan --external-id 1234`,
+	runScan, addScanFlags, func(cmd *cobra.Command) {
+		addRegionFlags(cmd)
+		addAWSAuthFlags(cmd)
+	})
+
+// scanKubernetesCmd scans the Kubernetes clusters only.
+var scanKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{providerKubernetes}, "Scan Kubernetes clusters only", `  tagctl scan k8s
+  tagctl scan k8s --context prod --namespace app`,
+	runScan, addScanFlags, addKubernetesFlags)
+
 func init() {
-	scanCmd.Flags().Bool("verbose", false, "show detailed violation information")
-	scanCmd.Flags().Bool("mock", false, "use mock data for demonstration")
-	scanCmd.Flags().Bool("allow-partial", false, "succeed with a warning when discovery failed for part of the estate")
-	scanCmd.Flags().StringSlice("region", nil, "AWS region(s) to scan (default: all available regions)")
-	scanCmd.Flags().StringSlice(flagExcludeRegion, nil, "AWS region(s) to leave out, of --region or of every enabled region")
-	scanCmd.Flags().StringArray(flagResourceType, nil, "only evaluate and report resource types matching this glob, e.g. 'aws_s3_*' (repeatable; default: every type)")
-	addOutputDirFlag(scanCmd, "directory to write the JSON, CSV and HTML reports to")
-	scanCmd.Flags().Bool(flagNoFiles, false, "write no JSON, CSV or HTML report files")
-	scanCmd.MarkFlagsMutuallyExclusive(flagOutputDir, flagNoFiles)
-	addAWSAuthFlags(scanCmd)
-	addKubernetesFlags(scanCmd)
-	addQuietFlag(scanCmd)
-	addGateFlags(scanCmd)
+	scanCmd.Args = cobra.NoArgs
+	addScanFlags(scanCmd)
+	addRegionFlags(scanCmd)
+	deprecateProviderFlags(scanCmd, addAWSAuthFlags, "aws")
+	deprecateProviderFlags(scanCmd, addKubernetesFlags, "k8s")
+	scanCmd.AddCommand(scanAWSCmd, scanKubernetesCmd)
+}
+
+// addScanFlags registers the flags scan shares with its provider subcommands.
+func addScanFlags(cmd *cobra.Command) {
+	cmd.Flags().Bool("verbose", false, "show detailed violation information")
+	cmd.Flags().Bool("mock", false, "use mock data for demonstration")
+	cmd.Flags().Bool("allow-partial", false, "succeed with a warning when discovery failed for part of the estate")
+	cmd.Flags().StringArray(flagResourceType, nil, "only evaluate and report resource types matching this glob, e.g. 'aws_s3_*' (repeatable; default: every type)")
+	addOutputDirFlag(cmd, "directory to write the JSON, CSV and HTML reports to")
+	cmd.Flags().Bool(flagNoFiles, false, "write no JSON, CSV or HTML report files")
+	cmd.MarkFlagsMutuallyExclusive(flagOutputDir, flagNoFiles)
+	addQuietFlag(cmd)
+	addGateFlags(cmd)
+}
+
+// addRegionFlags registers --region and --exclude-region.
+func addRegionFlags(cmd *cobra.Command) {
+	cmd.Flags().StringSlice("region", nil, "AWS region(s) to scan (default: all available regions)")
+	cmd.Flags().StringSlice(flagExcludeRegion, nil, "AWS region(s) to leave out, of --region or of every enabled region")
 }
 
 const (
