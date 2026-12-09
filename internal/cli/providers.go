@@ -147,9 +147,9 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 
 	for i, project := range cfg.Clouds.GCP {
 		log.Info("Providers: Initializing GCP provider %d/%d (project=%s)", i+1, len(cfg.Clouds.GCP), project.Project)
-		p, err := newGCPProvider(ctx, project)
-		if err != nil {
-			return nil, fmt.Errorf("failed to initialize GCP provider for project '%s': %w", project.Project, err)
+		p, gcpErr := newGCPProvider(ctx, project)
+		if gcpErr != nil {
+			return nil, fmt.Errorf("failed to initialize GCP provider for project '%s': %w", project.Project, gcpErr)
 		}
 		providers = append(providers, p)
 	}

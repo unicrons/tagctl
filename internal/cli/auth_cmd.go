@@ -107,8 +107,8 @@ func connectEach(ctx context.Context, cfg *config.Config) []connection {
 		if project.Project != "" {
 			label = providerGCP + " " + project.Project
 		}
-		p, err := newGCPProvider(ctx, project)
-		conns = append(conns, connection{label: label, provider: p, err: err})
+		p, gcpErr := newGCPProvider(ctx, project)
+		conns = append(conns, connection{label: label, provider: p, err: gcpErr})
 	}
 	projects, err := gcpMembers(ctx, cfg)
 	if err != nil {
