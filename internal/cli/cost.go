@@ -105,6 +105,20 @@ type costSource struct {
 	report func(ctx context.Context, cmd *cobra.Command, cfg *config.Config, tags []string, start, end time.Time, granularity types.CostGranularity) (*types.CostReport, error)
 }
 
+// costReporter reads the spend of tags over a window.
+type costReporter interface {
+	CostReport(ctx context.Context, tags []string, start, end time.Time, trend types.CostGranularity) (*types.CostReport, error)
+}
+
+// newAWSCostReader is a seam for tests.
+var newAWSCostReader = func(ctx context.Context, account config.AWSAccount) (costReporter, error) {
+	p, err := awsprovider.New(ctx, account)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize AWS provider: %w", err)
+	}
+	return p, nil
+}
+
 // awsCost reads spend from AWS Cost Explorer.
 var awsCost = costSource{cloud: "AWS", changedFlag: changedAWSAuthFlag, report: awsCostReport}
 
@@ -197,11 +211,11 @@ func awsCostReport(ctx context.Context, cmd *cobra.Command, cfg *config.Config, 
 	if err != nil {
 		return nil, err
 	}
-	provider, err := awsprovider.New(ctx, account)
+	reader, err := newAWSCostReader(ctx, account)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize AWS provider: %w", err)
+		return nil, err
 	}
-	return provider.CostReport(ctx, tags, start, end, granularity)
+	return reader.CostReport(ctx, tags, start, end, granularity)
 }
 
 // changedAWSAuthFlag returns the first AWS credential flag set on the

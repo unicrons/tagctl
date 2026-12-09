@@ -51,11 +51,6 @@ var newGCPCostReader = func(ctx context.Context, account config.GCPAccount, tabl
 	return gcpprovider.NewCostReader(ctx, account, table)
 }
 
-// costReporter reads the spend of tags over a window.
-type costReporter interface {
-	CostReport(ctx context.Context, tags []string, start, end time.Time, trend types.CostGranularity) (*types.CostReport, error)
-}
-
 func gcpCostReport(ctx context.Context, cmd *cobra.Command, cfg *config.Config, tags []string, start, end time.Time, granularity types.CostGranularity) (*types.CostReport, error) {
 	if err := applyGCPFlags(cfg, readGCPFlags(cmd)); err != nil {
 		return nil, err
