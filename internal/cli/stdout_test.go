@@ -22,6 +22,10 @@ func isFindingsCSV(stdout string) bool {
 	return strings.HasPrefix(stdout, strings.Join(csvHeader, ",")+"\n")
 }
 
+func isDiffCSV(stdout string) bool {
+	return strings.HasPrefix(stdout, strings.Join(diffCSVHeader, ",")+"\n")
+}
+
 func TestExecute_StdoutCarriesOnlyTheSelectedOutput(t *testing.T) {
 	dir := t.TempDir()
 	policy := writeFixture(t, dir, "tagctl.yaml", "policy:\n  required:\n    - name: environment\n")
@@ -45,6 +49,7 @@ func TestExecute_StdoutCarriesOnlyTheSelectedOutput(t *testing.T) {
 		{name: "scan --sarif -", args: []string{"scan", "--mock", "--sarif", "-"}, valid: isSARIF},
 		{name: "plan -o json", args: []string{"plan", "-o", "json"}, valid: isJSON},
 		{name: "diff -o json", args: []string{"diff", baseline, baseline, "-o", "json"}, valid: isJSON},
+		{name: "diff -o csv", args: []string{"diff", baseline, baseline, "-o", "csv"}, valid: isDiffCSV},
 		{name: "normalize -o json --out", args: []string{"normalize", "--resources", resources, "-o", "json", "--out", normalizePlan}, valid: isJSON},
 		{name: "terraform -o json", args: []string{"terraform", "--plan", tfPlan, "-o", "json"}, valid: isJSON},
 		{name: "terraform -o json without taggable resources", args: []string{"terraform", "--plan", tfEmpty, "-o", "json"}, valid: isJSON},
@@ -98,7 +103,7 @@ func TestExecute_RejectsUnusableOutput(t *testing.T) {
 	}{
 		{name: "scan -o yaml", args: []string{"scan", "--mock", "-o", "yaml"}, wantErr: `unsupported output format "yaml" for scan`},
 		{name: "plan -o csv", args: []string{"plan", "-o", "csv"}, wantErr: `unsupported output format "csv" for plan`},
-		{name: "diff -o csv", args: []string{"diff", scan, scan, "-o", "csv"}, wantErr: `unsupported output format "csv" for diff`},
+		{name: "diff -o yaml", args: []string{"diff", scan, scan, "-o", "yaml"}, wantErr: `unsupported output format "yaml" for diff`},
 		{name: "cost -o yaml", args: []string{"cost", "-o", "yaml"}, wantErr: `unsupported output format "yaml" for cost`},
 		{name: "evaluate -o table", args: []string{"evaluate", "--resources", resources, "--policy", policy, "-o", "table"}, wantErr: `unsupported output format "table" for evaluate`},
 		{name: "version -o json", args: []string{"version", "-o", "json"}, wantErr: `unsupported output format "json" for version`},
