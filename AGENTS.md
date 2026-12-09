@@ -47,6 +47,7 @@ internal/
 │   ├── color.go          # paletteFor: ANSI codes per stream
 │   ├── auth.go           # AWS auth flags shared by scan/apply/cost
 │   ├── targets.go        # Targets table (--quiet) printed before scan/apply
+│   ├── kubernetes_flags.go # --kubeconfig/--context/--namespace on scan/apply
 │   └── providers.go      # Provider initialization
 ├── config/config.go      # YAML config parsing and validation
 ├── demo/                 # Example data: scan.go (scan --mock, demo mode),
@@ -399,7 +400,12 @@ a scan file counts resources but has neither (written before the inventory).
   fails the resource without an API call: an e-mail is not a valid label
   value. Annotations are not read or written. `resource_types` is checked
   against `config.KubernetesResourceTypes` (the single source; the k8s
-  constants alias it). Secrets are opt-in, listed and patched through the
+  constants alias it). `--kubeconfig`, `--context` and `--namespace`
+  (`internal/cli/kubernetes_flags.go`, applied by `loadConfigWithFlags` on
+  `scan` and `apply`) override the single configured cluster, or with none
+  create one per context named after it (`k8s.CurrentContext`, swapped in
+  tests through `kubeconfigCurrentContext`, names the default one); several
+  clusters in the file reject them. Secrets are opt-in, listed and patched through the
   metadata client so their data is never fetched; every List goes through
   `eachPage` (Limit/Continue).
 

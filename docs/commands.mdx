@@ -200,6 +200,18 @@ tagctl scan [flags]
   IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
 </ParamField>
 
+<ParamField path="--kubeconfig" type="string">
+  Kubeconfig file, or `in-cluster`; overrides `kubeconfig` of the single configured cluster, or creates one (see [Kubernetes flags](/providers/kubernetes#command-line-flags))
+</ParamField>
+
+<ParamField path="--context" type="string[]">
+  Kubeconfig context(s). Without a cluster in the config, each one becomes a cluster named after it; with one, it replaces its `context`. Default: the current context
+</ParamField>
+
+<ParamField path="--namespace" type="string[]" default="all namespaces">
+  Namespace(s) to scan; overrides `namespaces` of the single configured cluster
+</ParamField>
+
 <ParamField path="--quiet, -q" type="boolean" default="false">
   Leave out the [targets table](#targets-table) printed on stderr before anything is read or written
 </ParamField>
@@ -240,6 +252,11 @@ tagctl scan --region eu-west-1 --region us-east-1
 ```bash Another profile or an assumed role
 tagctl scan --profile production
 tagctl scan --role arn:aws:iam::123456789012:role/TagctlScan --external-id 4f2c9a
+```
+
+```bash A cluster from the command line
+tagctl scan --context prod --namespace app
+tagctl scan --kubeconfig ~/.kube/eks --context prod,staging
 ```
 
 ```bash Verbose with debug logging
@@ -623,6 +640,18 @@ without them the removals fail and the additions are still applied.
 
 <ParamField path="--role" type="string">
   IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
+</ParamField>
+
+<ParamField path="--kubeconfig" type="string">
+  Kubeconfig file, or `in-cluster`; overrides `kubeconfig` of the single configured cluster, or creates one (see [Kubernetes flags](/providers/kubernetes#command-line-flags))
+</ParamField>
+
+<ParamField path="--context" type="string[]">
+  Kubeconfig context(s). Without a cluster in the config, each one becomes a cluster named after it; with one, it replaces its `context`. Default: the current context
+</ParamField>
+
+<ParamField path="--namespace" type="string[]" default="all namespaces">
+  Namespace(s) to scan; overrides `namespaces` of the single configured cluster
 </ParamField>
 
 <ParamField path="--quiet, -q" type="boolean" default="false">

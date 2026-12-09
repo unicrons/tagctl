@@ -818,3 +818,35 @@ func TestApplyTags_PatchesSecretThroughMetadataClient(t *testing.T) {
 		t.Errorf("ApplyTags() made %d typed client calls, want 0", n)
 	}
 }
+
+func TestCurrentContext(t *testing.T) {
+	explicit := writeKubeconfig(t)
+	noCurrent := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(noCurrent, []byte(strings.Replace(testKubeconfig, "current-context: dev\n", "", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("KUBECONFIG", explicit)
+
+	tests := []struct {
+		name, kubeconfig, want, wantErr string
+	}{
+		{name: "explicit file", kubeconfig: explicit, want: "dev"},
+		{name: "KUBECONFIG", want: "dev"},
+		{name: "in-cluster", kubeconfig: "in-cluster", want: "in-cluster"},
+		{name: "no current-context", kubeconfig: noCurrent, wantErr: "no current-context"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := CurrentContext(tt.kubeconfig)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("CurrentContext() error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Errorf("CurrentContext() = %q, %v, want %q", got, err, tt.want)
+			}
+		})
+	}
+}

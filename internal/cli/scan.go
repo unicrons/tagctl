@@ -54,6 +54,10 @@ Examples:
   tagctl scan --profile production
   tagctl scan --role arn:aws:iam::123456789012:role/TagctlScan --external-id 1234
 
+  # Scan a cluster without a clouds.kubernetes entry, or several contexts
+  tagctl scan --context prod --namespace app --namespace backend
+  tagctl scan --kubeconfig ~/.kube/eks --context prod,staging
+
   # Output as JSON
   tagctl scan --output json
 
@@ -79,6 +83,7 @@ func init() {
 	scanCmd.Flags().Bool(flagNoFiles, false, "write no JSON, CSV or HTML report files")
 	scanCmd.MarkFlagsMutuallyExclusive(flagOutputDir, flagNoFiles)
 	addAWSAuthFlags(scanCmd)
+	addKubernetesFlags(scanCmd)
 	addQuietFlag(scanCmd)
 	addGateFlags(scanCmd)
 }
@@ -143,12 +148,8 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	printBanner()
 
-	// Load configuration
-	cfg, err := loadConfig()
+	cfg, err := loadConfigWithFlags(cmd)
 	if err != nil {
-		return fmt.Errorf("failed to load config: %w", err)
-	}
-	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
 		return err
 	}
 
