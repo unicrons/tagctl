@@ -23,6 +23,15 @@ const (
 	providerKubernetes = "kubernetes"
 )
 
+// newAWSProvider builds the provider for one account; tests replace it.
+var newAWSProvider = func(ctx context.Context, account config.AWSAccount) (provider.Provider, error) {
+	p, err := aws.New(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
 // newKubernetesProvider builds the provider for one cluster; tests replace it.
 var newKubernetesProvider = func(ctx context.Context, cluster config.KubernetesCluster) (provider.Provider, error) {
 	p, err := k8s.New(ctx, cluster)
@@ -94,7 +103,7 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 
 		log.Info("Providers: Initializing AWS provider %d/%d (profile=%s, regions=%v)",
 			i+1, len(cfg.Clouds.AWS), account.Profile, account.Regions)
-		p, err := aws.New(ctx, account)
+		p, err := newAWSProvider(ctx, account)
 		if err != nil {
 			log.Error("Providers: Failed to initialize AWS provider for profile '%s': %v",
 				account.Profile, err)

@@ -49,6 +49,7 @@ internal/
 │   ├── targets.go        # Targets table (--quiet) printed before scan/apply
 │   ├── kubernetes_flags.go # --kubeconfig/--context/--namespace on scan/apply
 │   ├── provider_commands.go # scan aws|k8s, apply aws|k8s subcommands
+│   ├── auth_cmd.go       # auth whoami / auth check (permission self-check)
 │   └── providers.go      # Provider initialization
 ├── config/config.go      # YAML config parsing and validation
 ├── demo/                 # Example data: scan.go (scan --mock, demo mode),
@@ -108,7 +109,8 @@ internal/
 test/
 ├── testdata/             # Config and fixture files
 └── testutil/             # Shared test helpers
-permissions/aws/          # IAM policies (JSON, source of truth) and the
+permissions/aws/          # IAM policies (JSON, source of truth, embedded by
+                          # policies.go for `auth check`) and the
                           # TagctlScan / TagctlApply CloudFormation roles
                           # rendered from them by scripts/render-iam-templates.py
                           # and checked by scripts/check-iam-actions.py
@@ -134,6 +136,7 @@ make build              # Build to ./bin/tagctl
 ./bin/tagctl cost       # Spend the tags fail to account for
 ./bin/tagctl init       # Scaffold a tagctl.yaml
 ./bin/tagctl validate   # Validate the config
+./bin/tagctl auth check # Identity and permissions, nothing listed
 
 # Development
 make test               # Run all tests
@@ -164,6 +167,21 @@ On the bare `scan`/`apply` the provider flags are registered through
 `deprecateProviderFlags` (hidden, deprecation notice) for one release; `cost`
 is AWS only and keeps its flags. The bare commands take no arguments
 (`cobra.NoArgs`), so `scan gcp` is a usage error.
+
+## Auth Check
+
+`tagctl auth check` connects to every account and cluster through
+`connectEach` (the `newAWSProvider` / `newKubernetesProvider` seams, keeping
+going after a failure), then calls the optional `provider.AccessChecker`.
+AWS (`internal/provider/aws/access.go`) reads the actions from
+`permissions/aws` (`policies.Grants`, the embedded JSON: no second list to keep
+in sync) and simulates them with `iam:SimulatePrincipalPolicy`, grouped by
+resource list, at most 50 per call; an `AccessDenied` on the simulation is
+`Unchecked`, not an error. `SimulatePrincipalPolicy` and `GetRole` are in
+`baseIdentityCalls`: the shipped roles do not grant them. Kubernetes
+(`internal/provider/k8s/access.go`) asks one `SelfSubjectAccessReview` per type
+and namespace; `apiResources` must cover `config.KubernetesResourceTypes`.
+Exit: 2 unreachable, 1 denied (`gateFailed`), 0 otherwise.
 
 ## Global Flags
 
