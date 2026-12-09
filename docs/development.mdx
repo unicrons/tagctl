@@ -399,12 +399,14 @@ and CI runs `go test` with no AWS access at all.
 resources (`demo.Scan` in `internal/demo`) and writes the same reports a real
 scan does, so `plan`, `diff`, `normalize` and the report formats can be
 exercised on its output. `apply` simulates its changes when the config has no
-AWS account.
+AWS account, and `cost --mock` reports on fixed figures (`demo.CostReport`)
+without calling Cost Explorer.
 
 ```bash
 make build
 ./bin/tagctl scan --mock --sarif /tmp/tagctl.sarif
 ./bin/tagctl plan
+./bin/tagctl cost --mock --trend
 ```
 
 **Evaluate fixture resources.** `evaluate` reads resources from JSON instead
