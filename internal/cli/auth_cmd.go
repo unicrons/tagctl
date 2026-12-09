@@ -75,6 +75,7 @@ func init() {
 		addOrganizationFlags(cmd)
 		addGCPFlags(cmd)
 		addGCPDiscoveryFlags(cmd)
+		addAzureFlags(cmd)
 		addKubernetesFlags(cmd)
 	}
 	authCmd.AddCommand(authCheckCmd, authWhoamiCmd)
@@ -115,10 +116,16 @@ func connectEach(ctx context.Context, cfg *config.Config) []connection {
 		conns = append(conns, connection{label: providerGCP + " organization", err: err})
 	}
 	conns = append(conns, connectGCPMembers(ctx, projects)...)
-	for _, account := range cfg.Clouds.Azure {
+	named, _ := azureEntries(cfg)
+	for _, account := range named {
 		p, azureErr := newAzureProvider(ctx, account)
 		conns = append(conns, connection{label: azureLabel(account), provider: p, err: azureErr})
 	}
+	subscriptions, err := azureMembers(ctx, cfg)
+	if err != nil {
+		conns = append(conns, connection{label: azureLabel(config.AzureAccount{}), err: err})
+	}
+	conns = append(conns, connectAzureMembers(ctx, subscriptions)...)
 	for _, cluster := range cfg.Clouds.Kubernetes {
 		p, err := newKubernetesProvider(ctx, cluster)
 		conns = append(conns, connection{label: providerKubernetes + " " + cluster.Name, provider: p, err: err})

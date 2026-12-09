@@ -204,9 +204,12 @@ equal the custom roles in `permissions/gcp/`
 ## Azure Provider
 
 `internal/provider/azure` uses `armresources` (Azure SDK for Go) with
-`DefaultAzureCredential` (`newCredential` seam; `findCredentials` asks for a
+one credential per `auth` mode (`newCredential(account)` seam: default chain,
+`az_cli`, `sp_env`, `browser`, `managed_identity`). `findCredentials` builds
+it once per auth, tenant and managed identity (`credentialsCache`, so a
+browser login is asked once; tests call `resetCredentials`), asks for a
 management token up front and reads the identity from its claims, unverified,
-for display). One ARM listing (`$expand=createdTime`) returns every resource
+for display. One ARM listing (`$expand=createdTime`) returns every resource
 type of the subscription with its tags, or of one resource group; resource
 groups come from `ResourceGroupsClient`. All of it sits behind `armAPI`:
 `restARM` implements it and is tested against an `httptest` TLS server
@@ -218,8 +221,15 @@ Tags API at the resource's ARM id: get, then `Merge` with only what changes,
 `Delete` with exact names and their values, and `Replace` with the whole set
 when a name changes case (Azure tag names are case-insensitive). `checkScope`
 refuses ids of another subscription. CLI flags live in
-`internal/cli/azure_flags.go` (`--subscription-id`, and `--location`/
-`--resource-group` on `scan azure` only). The CLI seam is `newAzureProvider`.
+`internal/cli/azure_flags.go` (`--subscription-id`, `--tenant-id`, the
+mutually exclusive auth flags, and `--location`/`--resource-group` on
+`scan azure` only). An entry without `subscription` stands for every readable
+subscription: `azureMembers` (`internal/cli/azure_discovery.go`) expands it
+with `azure.DiscoverSubscriptions` (`subscriptionAPI`, or
+`AZURE_SUBSCRIPTION_ID`), connects through `connectBounded` and turns failures
+into `unreachableAccount`; `limitAzureToPlan` makes apply connect only to the
+plan's subscriptions. The CLI seams are `newAzureProvider` and
+`discoverAzureSubscriptions`.
 
 ## Auth Check
 

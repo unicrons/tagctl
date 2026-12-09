@@ -48,7 +48,7 @@ func New(ctx context.Context, account config.AzureAccount) (*Provider, error) {
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "resolve_subscription", "", err)
 	}
-	creds, err := findCredentials(ctx)
+	creds, err := findCredentials(ctx, account)
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "authenticate", subscription, err)
 	}

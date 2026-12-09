@@ -10,9 +10,8 @@ subscription, plus its resource groups, and `apply` writes through the Tags API,
 same way for every type.
 
 <Note>
-  The Azure provider is new. It scans and tags whatever Resource Manager lists, with the Azure
-  credential chain; more authentication modes, `auth check` and least-privilege roles are on their
-  way. See [provider status](/development#provider-status).
+  The Azure provider is new. It scans and tags whatever Resource Manager lists, in every
+  subscription an identity can read; `auth check` and least-privilege roles are on their way. See [provider status](/development#provider-status).
 </Note>
 
 ## Resource Types
@@ -56,8 +55,23 @@ clouds:
 ```
 
 <ParamField path="subscription" type="string">
-  Subscription id (a GUID, not its name). Omit it to use `AZURE_SUBSCRIPTION_ID`. Only one entry may
-  omit it.
+  Subscription id (a GUID, not its name). Omit it to scan every subscription the identity can read
+  (or only the one in `AZURE_SUBSCRIPTION_ID`, when it is set). Only one entry may omit it.
+</ParamField>
+
+<ParamField path="auth" type="string">
+  One credential instead of the default chain: `az_cli`, `sp_env`, `browser` or
+  `managed_identity`. See [Authentication](#authentication).
+</ParamField>
+
+<ParamField path="tenant_id" type="string">
+  Entra ID tenant to sign in to, a GUID or a domain (`contoso.onmicrosoft.com`). Required with
+  `auth: browser`; not taken with `sp_env` (which reads `AZURE_TENANT_ID`) or `managed_identity`.
+</ParamField>
+
+<ParamField path="managed_identity_client_id" type="string">
+  Client id of a user-assigned managed identity, with `auth: managed_identity`. Omit it for the
+  system-assigned identity.
 </ParamField>
 
 <ParamField path="locations" type="string[]">
@@ -71,16 +85,16 @@ clouds:
   A group that does not exist makes the scan partial. Omit it to scan the whole subscription.
 </ParamField>
 
-Without a `clouds.azure` entry, `tagctl scan azure` scans the subscription in
-`AZURE_SUBSCRIPTION_ID` with the default credentials:
+Without a `clouds.azure` entry, `tagctl scan azure` scans every subscription the default
+credentials can read:
 
 ```bash
 az login
-AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv) tagctl scan azure
+tagctl scan azure
 ```
 
-The flags override the file: `--subscription-id` (repeatable) on `scan azure` and `apply azure`,
-`--location` and `--resource-group` on `scan azure`.
+The flags override the file: `--subscription-id` (repeatable), `--tenant-id` and the auth flags on
+`scan azure`, `apply azure` and `auth`, `--location` and `--resource-group` on `scan azure`.
 
 ```bash
 tagctl scan azure --subscription-id 00000000-0000-0000-0000-000000000000 --location westeurope
@@ -88,10 +102,42 @@ tagctl scan azure --resource-group rg-web --resource-group rg-data
 tagctl apply azure
 ```
 
+## Every subscription
+
+An entry without `subscription` stands for every subscription its identity can read: tagctl lists
+them (`Enabled`, `Warned` and `PastDue`; not `Disabled`) in the tenant of the token, and scans each
+with the entry's settings.
+
+- A subscription another entry names keeps that entry.
+- **A subscription that cannot be reached** does not stop the scan: it is listed as `unreachable` in
+  the targets table, the scan is partial (exit 2, or 0 with `--allow-partial`) and its error names
+  the subscription. A listing that fails stops the run.
+- **apply** lists nothing: it connects only to the subscriptions the plan writes to.
+- `AZURE_SUBSCRIPTION_ID`, when set, pins the entry to that subscription.
+
 ## Authentication
 
-tagctl uses the Azure credential chain (`DefaultAzureCredential`) and never reads a secret from
-`tagctl.yaml`. The first that works, in order:
+One mode per entry, as a config key or a flag on `scan azure`, `apply azure` and `auth`. tagctl
+never reads a secret from `tagctl.yaml`.
+
+| Mode | Config | Flag | Identity |
+|---|---|---|---|
+| Default chain | *(default)* | *(default)* | below |
+| Azure CLI | `auth: az_cli` | `--az-cli-auth` | the `az login` session |
+| Service principal | `auth: sp_env` | `--sp-env-auth` | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` (or `AZURE_CLIENT_CERTIFICATE_PATH`) from the environment |
+| Browser | `auth: browser` + `tenant_id` | `--browser-auth --tenant-id <tenant>` | an interactive login, asked once for every subscription |
+| Managed identity | `auth: managed_identity` | `--managed-identity-auth` | the VM, App Service, Functions or Container Apps identity; `managed_identity_client_id` picks a user-assigned one |
+
+```bash
+tagctl scan azure --az-cli-auth --tenant-id contoso.onmicrosoft.com
+tagctl scan azure --browser-auth --tenant-id 00000000-0000-0000-0000-000000000000
+tagctl apply azure --sp-env-auth
+```
+
+`--tenant-id` also works with the default chain and the Azure CLI, to sign in to another tenant
+than the default one. An auth flag replaces the mode of every entry, and the tenant it had.
+
+The **default chain** (`DefaultAzureCredential`) tries, in order:
 
 1. A service principal in the environment: `AZURE_TENANT_ID` and `AZURE_CLIENT_ID` with
    `AZURE_CLIENT_SECRET` or `AZURE_CLIENT_CERTIFICATE_PATH`.
@@ -100,7 +146,8 @@ tagctl uses the Azure credential chain (`DefaultAzureCredential`) and never read
 4. The Azure CLI login (`az login`), then the Azure Developer CLI (`azd auth login`), then Azure
    PowerShell (`Connect-AzAccount`).
 
-`tagctl` asks for a token before it lists anything, so a missing login fails at once with a hint.
+`tagctl` asks for a token before it lists anything, so a missing login fails at once with a hint for
+the mode in use.
 The [targets table](/commands#targets-table) shows the identity of the token (the user, or
 `app <client id>` for a service principal) before anything is read. See
 [Azure credentials](/credentials#azure-authentication).

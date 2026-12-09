@@ -40,7 +40,7 @@ clouds:
   # Azure subscriptions: every resource type Resource Manager lists.
   # See https://tagctl.dev/providers/azure
   # azure:
-  #   - subscription: 00000000-0000-0000-0000-000000000000   # omitted: AZURE_SUBSCRIPTION_ID
+  #   - subscription: 00000000-0000-0000-0000-000000000000   # omitted: every readable subscription
   #     locations: [westeurope]       # omitted: every location
 
 # Tag policy definition

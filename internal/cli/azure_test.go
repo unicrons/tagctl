@@ -8,6 +8,7 @@ import (
 
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/provider"
+	"github.com/unicrons/tagctl/internal/provider/azure"
 	"github.com/unicrons/tagctl/internal/types"
 )
 
@@ -42,7 +43,7 @@ func TestScanAzure_DefaultSubscription(t *testing.T) {
 		t.Fatalf("scan az error = %v\n%s", run.err, run.stderr)
 	}
 	if len(got.Clouds.Azure) != 1 || got.Clouds.Azure[0].Subscription != "" {
-		t.Errorf("clouds.azure = %+v, want one entry for AZURE_SUBSCRIPTION_ID", got.Clouds.Azure)
+		t.Errorf("clouds.azure = %+v, want one entry for every readable subscription", got.Clouds.Azure)
 	}
 }
 
@@ -144,6 +145,7 @@ func TestInitProviders_Azure(t *testing.T) {
 	}
 	t.Cleanup(func() { newAzureProvider = original })
 
+	useAzureSubscriptions(t, []azure.Subscription{{ID: subA}, {ID: "00000000-0000-0000-0000-00000000000c", Name: "Dev"}}, nil)
 	cfg := &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{Subscription: subA}, {}}}}
 	providers, err := initProviders(context.Background(), cfg, nil)
 	if err != nil || len(providers) != 2 || len(seen) != 2 {
@@ -205,5 +207,136 @@ func TestAuthCheck_AzureIsConnected(t *testing.T) {
 		if !strings.Contains(run.stdout, want) {
 			t.Errorf("output lacks %q:\n%s", want, run.stdout)
 		}
+	}
+}
+
+func useAzureSubscriptions(t *testing.T, subscriptions []azure.Subscription, err error) *[]config.AzureAccount {
+	t.Helper()
+	var asked []config.AzureAccount
+	original := discoverAzureSubscriptions
+	discoverAzureSubscriptions = func(_ context.Context, account config.AzureAccount) ([]azure.Subscription, error) {
+		asked = append(asked, account)
+		return subscriptions, err
+	}
+	t.Cleanup(func() { discoverAzureSubscriptions = original })
+	return &asked
+}
+
+func TestApplyAzureFlags_Auth(t *testing.T) {
+	cfg := &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{
+		{Subscription: subA, Auth: config.AzureAuthManagedIdentity, ManagedIdentityClientID: subB},
+		{Subscription: subB, Auth: config.AzureAuthCLI, TenantID: "contoso.onmicrosoft.com"},
+	}}}
+	if err := applyAzureFlags(cfg, azureFlags{auth: config.AzureAuthServicePrincipalEnv}); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range cfg.Clouds.Azure {
+		if entry.Auth != config.AzureAuthServicePrincipalEnv || entry.TenantID != "" || entry.ManagedIdentityClientID != "" {
+			t.Errorf("entry = %+v, want sp_env without the tenant and identity of the old mode", entry)
+		}
+	}
+
+	cfg = &config.Config{}
+	if err := applyAzureFlags(cfg, azureFlags{auth: config.AzureAuthBrowser, tenantID: "contoso.onmicrosoft.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Clouds.Azure) != 1 || cfg.Clouds.Azure[0].Subscription != "" || cfg.Clouds.Azure[0].TenantID != "contoso.onmicrosoft.com" {
+		t.Errorf("clouds.azure = %+v", cfg.Clouds.Azure)
+	}
+
+	if err := applyAzureFlags(&config.Config{}, azureFlags{auth: config.AzureAuthBrowser}); err == nil || !strings.Contains(err.Error(), "--browser-auth needs --tenant-id") {
+		t.Errorf("applyAzureFlags() = %v, want the tenant required", err)
+	}
+}
+
+func TestScanAzure_AuthFlags(t *testing.T) {
+	got := captureScanConfig(t)
+	cfg := writeFixture(t, t.TempDir(), "tagctl.yaml", withAzure)
+
+	run := execute(t, "scan", "azure", "--config", cfg, "--no-files", "--az-cli-auth", "--tenant-id", "contoso.onmicrosoft.com")
+	if run.err != nil {
+		t.Fatalf("scan azure error = %v\n%s", run.err, run.stderr)
+	}
+	if got.Clouds.Azure[0].Auth != config.AzureAuthCLI || got.Clouds.Azure[0].TenantID != "contoso.onmicrosoft.com" {
+		t.Errorf("clouds.azure = %+v", got.Clouds.Azure)
+	}
+
+	run = execute(t, "scan", "azure", "--config", cfg, "--no-files", "--az-cli-auth", "--browser-auth")
+	if ExitCode(run.err) != exitError || !strings.Contains(run.err.Error(), "none of the others can be") {
+		t.Errorf("two auth flags = %v, want a usage error", run.err)
+	}
+}
+
+func TestInitProviders_AzureDiscovery(t *testing.T) {
+	var connected []string
+	original := newAzureProvider
+	newAzureProvider = func(_ context.Context, account config.AzureAccount) (provider.Provider, error) {
+		connected = append(connected, account.Subscription+"/"+account.Auth)
+		if account.Subscription == subB {
+			return nil, errors.New("AuthorizationFailed")
+		}
+		return describedProvider{target: provider.Target{Provider: providerAzure, Account: account.Subscription}}, nil
+	}
+	t.Cleanup(func() { newAzureProvider = original })
+	asked := useAzureSubscriptions(t, []azure.Subscription{{ID: subA, Name: "Prod"}, {ID: subB, Name: "Old"}}, nil)
+
+	cfg := &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{Auth: config.AzureAuthCLI}}}}
+	providers, err := initProviders(context.Background(), cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*asked) != 1 || (*asked)[0].Auth != config.AzureAuthCLI {
+		t.Errorf("discovery asked with %+v, want the entry's auth", *asked)
+	}
+	if len(providers) != 2 || len(connected) != 2 || !strings.HasSuffix(connected[0], "/az_cli") {
+		t.Fatalf("providers = %d, connected %v", len(providers), connected)
+	}
+	if _, listErr := providers[1].ListResources(context.Background()); listErr == nil || !strings.Contains(listErr.Error(), "AuthorizationFailed") {
+		t.Errorf("an unreachable subscription lists with %v, want its error", listErr)
+	}
+
+	useAzureSubscriptions(t, nil, errors.New("no login"))
+	if _, err = initProviders(context.Background(), cfg, nil); err == nil || !strings.Contains(err.Error(), "listing the Azure subscriptions") {
+		t.Errorf("initProviders() error = %v", err)
+	}
+}
+
+func TestAzureMembers_SkipNamedSubscriptions(t *testing.T) {
+	useAzureSubscriptions(t, []azure.Subscription{{ID: strings.ToUpper(subA)}, {ID: subB}}, nil)
+	cfg := &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{Subscription: subA, Locations: []string{"westeurope"}}, {Locations: []string{"eastus"}}}}}
+	members, err := azureMembers(context.Background(), cfg)
+	if err != nil || len(members) != 1 || members[0].ID != subB || members[0].account.Locations[0] != "eastus" {
+		t.Errorf("azureMembers() = %+v, %v, want only %s with the settings of its entry", members, err, subB)
+	}
+}
+
+func TestLimitAzureToPlan(t *testing.T) {
+	plan := &types.Plan{Changes: []types.TagChange{
+		{Resource: types.Resource{Provider: providerAzure, Account: subA}},
+		{Resource: types.Resource{Provider: providerAzure, Account: subB}},
+		{Resource: types.Resource{Provider: providerAzure, Account: subB}},
+		{Resource: types.Resource{Provider: providerAWS, Account: "111111111111"}},
+	}}
+	cfg := &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{Subscription: subA}, {Auth: config.AzureAuthCLI}}}}
+	limitAzureToPlan(cfg, plan)
+	if len(cfg.Clouds.Azure) != 2 || cfg.Clouds.Azure[1].Subscription != subB || cfg.Clouds.Azure[1].Auth != config.AzureAuthCLI {
+		t.Errorf("clouds.azure = %+v, want %s named and %s from the plan with the entry's auth", cfg.Clouds.Azure, subA, subB)
+	}
+
+	cfg = &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{}}}}
+	limitAzureToPlan(cfg, &types.Plan{})
+	if len(cfg.Clouds.Azure) != 0 {
+		t.Errorf("clouds.azure = %+v, want nothing to connect to", cfg.Clouds.Azure)
+	}
+}
+
+func TestAuthWhoami_AzureDiscoveryFailure(t *testing.T) {
+	useAzureSubscriptions(t, nil, errors.New("no login"))
+	cfg := writeFixture(t, t.TempDir(), "tagctl.yaml", "clouds:\n  azure:\n    - auth: az_cli\n"+demoPolicy)
+
+	run := execute(t, "auth", "whoami", "--config", cfg)
+
+	if ExitCode(run.err) != exitError || !strings.Contains(run.stdout+run.stderr, "no login") {
+		t.Errorf("auth whoami = %v\n%s\n%s, want exit 2 naming the failure", run.err, run.stdout, run.stderr)
 	}
 }

@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
+
+	"github.com/unicrons/tagctl/internal/config"
 )
 
 // managementScope is the token scope of Azure Resource Manager.
@@ -32,31 +35,101 @@ type credentials struct {
 	via      string
 }
 
-// newCredential builds the credential; tests replace it.
-var newCredential = func() (azcore.TokenCredential, string, error) {
-	cred, err := azidentity.NewDefaultAzureCredential(nil)
-	if err != nil {
-		return nil, "", err
+// newCredential builds the credential of an auth mode, and says how it is
+// described in the targets table; tests replace it.
+var newCredential = func(account config.AzureAccount) (azcore.TokenCredential, string, error) {
+	switch account.Auth {
+	case config.AzureAuthCLI:
+		cred, err := azidentity.NewAzureCLICredential(&azidentity.AzureCLICredentialOptions{TenantID: account.TenantID})
+		return cred, "az cli", err
+	case config.AzureAuthServicePrincipalEnv:
+		cred, err := azidentity.NewEnvironmentCredential(nil)
+		return cred, "service principal (environment)", err
+	case config.AzureAuthBrowser:
+		cred, err := azidentity.NewInteractiveBrowserCredential(&azidentity.InteractiveBrowserCredentialOptions{TenantID: account.TenantID})
+		return cred, "browser login", err
+	case config.AzureAuthManagedIdentity:
+		opts := &azidentity.ManagedIdentityCredentialOptions{}
+		via := "managed identity"
+		if account.ManagedIdentityClientID != "" {
+			opts.ID = azidentity.ClientID(account.ManagedIdentityClientID)
+			via = "user-assigned managed identity"
+		}
+		cred, err := azidentity.NewManagedIdentityCredential(opts)
+		return cred, via, err
+	default:
+		cred, err := azidentity.NewDefaultAzureCredential(&azidentity.DefaultAzureCredentialOptions{TenantID: account.TenantID})
+		return cred, "default credential chain", err
 	}
-	return cred, "default credential chain", nil
 }
 
-// findCredentials builds the credential and gets a token, so a missing login
-// fails before any listing with a hint on how to log in.
-func findCredentials(ctx context.Context) (credentials, error) {
-	cred, via, err := newCredential()
-	if err != nil {
-		return credentials{}, wrapHint(err, loginHint)
+// credentialKey is what makes two entries share a credential.
+type credentialKey struct{ auth, tenant, clientID string }
+
+// credentialEntry holds one credential, built once.
+type credentialEntry struct {
+	once  sync.Once
+	creds credentials
+	err   error
+}
+
+var (
+	credentialsMu    sync.Mutex
+	credentialsCache = map[credentialKey]*credentialEntry{}
+)
+
+// findCredentials builds the credential of an entry and gets a token, so a
+// missing login fails before any listing with a hint on how to log in. Entries
+// with the same auth share one credential, so a browser login is asked once
+// for every subscription.
+func findCredentials(ctx context.Context, account config.AzureAccount) (credentials, error) {
+	key := credentialKey{account.Auth, account.TenantID, account.ManagedIdentityClientID}
+	credentialsMu.Lock()
+	entry, ok := credentialsCache[key]
+	if !ok {
+		entry = &credentialEntry{}
+		credentialsCache[key] = entry
 	}
-	token, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{managementScope}})
+	credentialsMu.Unlock()
+	entry.once.Do(func() { entry.creds, entry.err = buildCredentials(ctx, account) })
+	return entry.creds, entry.err
+}
+
+func buildCredentials(ctx context.Context, account config.AzureAccount) (credentials, error) {
+	cred, via, err := newCredential(account)
 	if err != nil {
-		return credentials{}, wrapHint(err, loginHint)
+		return credentials{}, wrapHint(err, loginHint(account.Auth))
+	}
+	token, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{managementScope}, TenantID: account.TenantID})
+	if err != nil {
+		return credentials{}, wrapHint(err, loginHint(account.Auth))
 	}
 	identity, tenant := tokenIdentity(token.Token)
 	return credentials{cred: cred, identity: identity, tenant: tenant, via: via}, nil
 }
 
-const loginHint = "log in with 'az login', or set AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_CLIENT_SECRET for a service principal"
+// resetCredentials forgets the credentials built so far, for tests.
+func resetCredentials() {
+	credentialsMu.Lock()
+	defer credentialsMu.Unlock()
+	credentialsCache = map[credentialKey]*credentialEntry{}
+}
+
+// loginHint says how to make an auth mode work.
+func loginHint(auth string) string {
+	switch auth {
+	case config.AzureAuthCLI:
+		return "log in with 'az login'"
+	case config.AzureAuthServicePrincipalEnv:
+		return "set AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET (or AZURE_CLIENT_CERTIFICATE_PATH)"
+	case config.AzureAuthBrowser:
+		return "the browser login needs a desktop session and the tenant in tenant_id or --tenant-id"
+	case config.AzureAuthManagedIdentity:
+		return "a managed identity is only available on Azure: a VM, App Service, Functions or Container Apps with an identity assigned"
+	default:
+		return "log in with 'az login', or set AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_CLIENT_SECRET for a service principal"
+	}
+}
 
 // tokenIdentity reads who a token was issued to from its claims, for display
 // only: the token is not verified, Azure does that on every call.
