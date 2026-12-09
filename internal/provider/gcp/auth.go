@@ -21,7 +21,7 @@ const cloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
 
 // credentialsEnv is the variable Application Default Credentials read a
 // credentials file from.
-const credentialsEnv = "GOOGLE_APPLICATION_CREDENTIALS" //nolint:gosec // the variable's name, not a credential
+const credentialsEnv = "GOOGLE_APPLICATION_CREDENTIALS" // #nosec G101 -- the variable's name, not a credential
 
 // projectEnvs name the project when the configuration and the credentials do not.
 var projectEnvs = []string{"GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT"}
@@ -104,7 +104,7 @@ func impersonatedEmail(u string) string {
 }
 
 // tokenInfoURL answers with the e-mail a token belongs to; tests replace it.
-var tokenInfoURL = "https://oauth2.googleapis.com/tokeninfo" //nolint:gosec // a public endpoint, not a credential
+var tokenInfoURL = "https://oauth2.googleapis.com/tokeninfo" // #nosec G101 -- a public endpoint, not a credential
 
 // unknownIdentity is shown when the credentials do not say whose they are.
 const unknownIdentity = "unknown"
