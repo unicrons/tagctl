@@ -69,7 +69,7 @@ func (p *Provider) newResource(resourceType string, meta metav1.ObjectMeta) type
 		Region:   meta.Namespace,
 		Account:  p.cluster.Name,
 		Provider: providerName,
-		Tags:     copyLabels(meta.Labels),
+		Tags:     p.tagsOf(meta),
 	}
 
 	if !meta.CreationTimestamp.IsZero() {
@@ -284,6 +284,78 @@ func validateLabels(labels map[string]string) error {
 		if msgs := validation.IsValidLabelValue(labels[key]); len(msgs) > 0 {
 			problems = append(problems, fmt.Sprintf("value %q of label %q is not a valid Kubernetes label value: %s",
 				labels[key], key, strings.Join(msgs, "; ")))
+		}
+	}
+	if len(problems) > 0 {
+		return errors.New(strings.Join(problems, "; "))
+	}
+	return nil
+}
+
+// tagsOf returns the labels of an object and, with annotations enabled, its
+// annotations that are not system ones. A label wins over an annotation with
+// the same key.
+func (p *Provider) tagsOf(meta metav1.ObjectMeta) map[string]string {
+	tags := copyLabels(meta.Labels)
+	if !p.cluster.Annotations {
+		return tags
+	}
+	for key, value := range meta.Annotations {
+		if _, isLabel := tags[key]; isLabel || systemAnnotation(key) {
+			continue
+		}
+		tags[key] = value
+	}
+	return tags
+}
+
+// systemAnnotationDomains are the key prefixes Kubernetes and its tools write
+// for themselves, such as kubectl.kubernetes.io/last-applied-configuration or
+// meta.helm.sh/release-name. They are not tags.
+var systemAnnotationDomains = []string{"kubernetes.io", "k8s.io", "helm.sh"}
+
+func systemAnnotation(key string) bool {
+	prefix, _, found := strings.Cut(key, "/")
+	if !found {
+		return false
+	}
+	for _, domain := range systemAnnotationDomains {
+		if prefix == domain || strings.HasSuffix(prefix, "."+domain) {
+			return true
+		}
+	}
+	return false
+}
+
+// buildMetadataPatch builds a JSON merge patch on metadata.labels and
+// metadata.annotations; an empty map is left out, a nil value deletes the key.
+func buildMetadataPatch(labels, annotations map[string]any) ([]byte, error) {
+	metadata := map[string]any{}
+	if len(labels) > 0 {
+		metadata["labels"] = labels
+	}
+	if len(annotations) > 0 {
+		metadata["annotations"] = annotations
+	}
+	data, err := json.Marshal(map[string]any{"metadata": metadata})
+	if err != nil {
+		return nil, fmt.Errorf("marshal metadata patch: %w", err)
+	}
+	return data, nil
+}
+
+// validLabelValue reports whether value can be stored as a label value.
+func validLabelValue(value string) bool {
+	return len(validation.IsValidLabelValue(value)) == 0
+}
+
+// validateTagKeys rejects keys that can be neither a label nor an annotation
+// key; both follow the qualified name rules.
+func validateTagKeys(tags map[string]string) error {
+	var problems []string
+	for _, key := range slices.Sorted(maps.Keys(tags)) {
+		if msgs := validation.IsQualifiedName(key); len(msgs) > 0 {
+			problems = append(problems, fmt.Sprintf("key %q is not valid: %s", key, strings.Join(msgs, "; ")))
 		}
 	}
 	if len(problems) > 0 {

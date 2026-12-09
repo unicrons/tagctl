@@ -30,6 +30,7 @@ clouds:
   #     context: prod-context       # omitted: the current context
   #     namespaces: [app, backend]  # omitted: the whole cluster
   #     resource_types: [k8s_deployment, k8s_service]   # omitted: all but k8s_secret
+  #     annotations: true           # also read annotations; write e-mails and URLs as annotations
 
   # gcp and azure are reserved keys: accepted and ignored. Provider status:
   # https://github.com/unicrons/tagctl/blob/main/docs/development.mdx

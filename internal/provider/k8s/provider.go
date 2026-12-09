@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -290,15 +291,38 @@ func (p *Provider) ApplyTags(ctx context.Context, resourceID string, tags map[st
 		return provider.NewProviderError(providerName, "apply_labels", resourceID, err)
 	}
 
-	if err = validateLabels(tags); err != nil {
-		return provider.NewProviderError(providerName, "apply_labels", resourceID, err)
-	}
-
-	patch, err := buildLabelPatch(tags)
+	patch, err := p.tagPatch(tags)
 	if err != nil {
 		return provider.NewProviderError(providerName, "apply_labels", resourceID, err)
 	}
 	return p.patchLabels(ctx, "apply_labels", resourceID, resourceType, namespace, name, patch)
+}
+
+// tagPatch builds the merge patch that sets tags. Without annotations every
+// tag is a label and must be a valid one. With annotations a tag is a label
+// when its value is a valid label value and an annotation otherwise, and the
+// same patch deletes the key from the other place, so a key never lives in
+// both and a stale label cannot shadow a new annotation.
+func (p *Provider) tagPatch(tags map[string]string) ([]byte, error) {
+	if !p.cluster.Annotations {
+		if err := validateLabels(tags); err != nil {
+			return nil, fmt.Errorf("%w (set annotations: true on the cluster to store such values as annotations)", err)
+		}
+		return buildLabelPatch(tags)
+	}
+	if err := validateTagKeys(tags); err != nil {
+		return nil, err
+	}
+	labels := make(map[string]any, len(tags))
+	annotations := make(map[string]any, len(tags))
+	for key, value := range tags {
+		if validLabelValue(value) {
+			labels[key], annotations[key] = value, nil
+		} else {
+			labels[key], annotations[key] = nil, value
+		}
+	}
+	return buildMetadataPatch(labels, annotations)
 }
 
 // RemoveTags deletes labels from a Kubernetes resource.
@@ -316,7 +340,11 @@ func (p *Provider) RemoveTags(ctx context.Context, resource types.Resource, keys
 	for _, key := range keys {
 		labels[key] = nil
 	}
-	patch, err := buildLabelPatch(labels)
+	var annotations map[string]any
+	if p.cluster.Annotations {
+		annotations = maps.Clone(labels)
+	}
+	patch, err := buildMetadataPatch(labels, annotations)
 	if err != nil {
 		return provider.NewProviderError(providerName, "remove_labels", resource.ID, err)
 	}
