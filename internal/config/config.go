@@ -61,6 +61,10 @@ type CloudsConfig struct {
 	// Organization through a role of the same name in each.
 	AWSOrganization *AWSOrganization `yaml:"aws_organization" mapstructure:"aws_organization"`
 
+	// GCPOrganization scans every active project below a GCP organization
+	// or folder.
+	GCPOrganization *GCPOrganization `yaml:"gcp_organization" mapstructure:"gcp_organization"`
+
 	GCP        []GCPAccount        `yaml:"gcp" mapstructure:"gcp"`
 	Azure      []AzureAccount      `yaml:"azure" mapstructure:"azure"`
 	Kubernetes []KubernetesCluster `yaml:"kubernetes" mapstructure:"kubernetes"`
@@ -297,6 +301,86 @@ type GCPAccount struct {
 	// ImpersonateServiceAccount is the e-mail of a service account to act
 	// as; the base credentials need roles/iam.serviceAccountTokenCreator on it.
 	ImpersonateServiceAccount string `yaml:"impersonate_service_account" mapstructure:"impersonate_service_account"`
+}
+
+// GCPOrganization discovers the projects below a GCP organization or folder,
+// nested folders included. Each active project becomes a GCPAccount with the
+// credentials, impersonation and regions of this block.
+type GCPOrganization struct {
+	// OrganizationID or FolderID (exactly one) is where discovery starts.
+	OrganizationID string `yaml:"organization_id" mapstructure:"organization_id"`
+	FolderID       string `yaml:"folder_id" mapstructure:"folder_id"`
+
+	// Projects, when set, keeps only these project ids.
+	Projects []string `yaml:"projects" mapstructure:"projects"`
+
+	// ExcludeProjects and ExcludeFolders leave projects out, the folders
+	// with every project below them.
+	ExcludeProjects []string `yaml:"exclude_projects" mapstructure:"exclude_projects"`
+	ExcludeFolders  []string `yaml:"exclude_folders" mapstructure:"exclude_folders"`
+
+	// CredentialsFile, ImpersonateServiceAccount and Regions apply to the
+	// discovery and to every project, as on a clouds.gcp entry.
+	CredentialsFile           string   `yaml:"credentials_file" mapstructure:"credentials_file"`
+	ImpersonateServiceAccount string   `yaml:"impersonate_service_account" mapstructure:"impersonate_service_account"`
+	Regions                   []string `yaml:"regions" mapstructure:"regions"`
+
+	// Unknown collects keys that are not part of the schema.
+	Unknown map[string]any `yaml:",inline" mapstructure:",remain"`
+}
+
+// Parent is the resource name discovery starts from.
+func (o GCPOrganization) Parent() string {
+	if o.FolderID != "" {
+		return "folders/" + o.FolderID
+	}
+	return "organizations/" + o.OrganizationID
+}
+
+// Account returns the clouds.gcp entry of one discovered project.
+func (o GCPOrganization) Account(project string) GCPAccount {
+	return GCPAccount{
+		Project:                   project,
+		Regions:                   o.Regions,
+		CredentialsFile:           o.CredentialsFile,
+		ImpersonateServiceAccount: o.ImpersonateServiceAccount,
+	}
+}
+
+var gcpNumericID = regexp.MustCompile(`^[0-9]{1,20}$`)
+
+func (o GCPOrganization) validate() error {
+	for key := range o.Unknown {
+		return fmt.Errorf("gcp_organization: unknown field %q", key)
+	}
+	switch {
+	case o.OrganizationID == "" && o.FolderID == "":
+		return errors.New("gcp_organization: organization_id or folder_id is required")
+	case o.OrganizationID != "" && o.FolderID != "":
+		return errors.New("gcp_organization: set organization_id or folder_id, not both")
+	case o.OrganizationID != "" && !gcpNumericID.MatchString(o.OrganizationID):
+		return fmt.Errorf("gcp_organization: invalid organization_id %q, want the numeric id", o.OrganizationID)
+	case o.FolderID != "" && !gcpNumericID.MatchString(o.FolderID):
+		return fmt.Errorf("gcp_organization: invalid folder_id %q, want the numeric id", o.FolderID)
+	}
+	for field, ids := range map[string][]string{"projects": o.Projects, "exclude_projects": o.ExcludeProjects} {
+		for _, id := range ids {
+			if !gcpProjectPattern.MatchString(id) {
+				return fmt.Errorf("gcp_organization: invalid %s entry %q", field, id)
+			}
+		}
+	}
+	for _, id := range o.ExcludeFolders {
+		if !gcpNumericID.MatchString(id) {
+			return fmt.Errorf("gcp_organization: invalid exclude_folders entry %q, want the numeric folder id", id)
+		}
+	}
+	// A discovered project is a clouds.gcp entry: its checks apply.
+	member := Config{Clouds: CloudsConfig{GCP: []GCPAccount{o.Account("placeholder-project")}}}
+	if err := member.validateGCP(); err != nil {
+		return fmt.Errorf("gcp_organization: %s", strings.TrimPrefix(err.Error(), "gcp[0]: "))
+	}
+	return nil
 }
 
 var (
@@ -582,6 +666,11 @@ func (c *Config) Validate() error {
 	}
 	if err := c.validateGCP(); err != nil {
 		return err
+	}
+	if c.Clouds.GCPOrganization != nil {
+		if err := c.Clouds.GCPOrganization.validate(); err != nil {
+			return err
+		}
 	}
 
 	clusterNames := make(map[string]bool, len(c.Clouds.Kubernetes))

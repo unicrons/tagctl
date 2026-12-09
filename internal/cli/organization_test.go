@@ -221,7 +221,7 @@ func TestScanKubernetes_IgnoresTheOrganization(t *testing.T) {
 }
 
 func TestUnreachableAccount(t *testing.T) {
-	u := unreachableAccount{account: "333333333333", err: errors.New("denied")}
+	u := unreachableAccount{providerName: providerAWS, account: "333333333333", err: errors.New("denied")}
 	if _, err := u.ListResources(context.Background()); err == nil || !strings.Contains(err.Error(), "account 333333333333: denied") {
 		t.Errorf("ListResources() = %v", err)
 	}

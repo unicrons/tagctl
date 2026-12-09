@@ -187,33 +187,63 @@ func organizationMembers(ctx context.Context, cfg *config.Config, regionOverride
 // maxConcurrentAccountInits at once. A member that cannot be reached is
 // returned with its error, so one missing role does not stop the others.
 func connectMembers(ctx context.Context, members []member) []connection {
-	conns := make([]connection, len(members))
+	return connectBounded(len(members), func(i int) connection {
+		m := members[i]
+		p, err := newAWSProvider(ctx, m.account)
+		return connection{label: memberLabel(providerAWS, m.ID, m.Name), providerName: providerAWS, account: m.ID, provider: p, err: err}
+	})
+}
+
+// memberLabel names a discovered account or project: "aws 1111 (prod)".
+func memberLabel(providerName, id, name string) string {
+	label := providerName + " " + id
+	if name != "" && name != id {
+		label += " (" + name + ")"
+	}
+	return label
+}
+
+// connectBounded runs connect for 0..n-1, at most maxConcurrentAccountInits
+// at once, and returns the connections in order.
+func connectBounded(n int, connect func(int) connection) []connection {
+	conns := make([]connection, n)
 	slots := make(chan struct{}, maxConcurrentAccountInits)
 	var wg sync.WaitGroup
-	for i, m := range members {
-		label := providerAWS + " " + m.ID
-		if m.Name != "" {
-			label += " (" + m.Name + ")"
-		}
+	for i := range n {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			p, err := newAWSProvider(ctx, m.account)
-			conns[i] = connection{label: label, account: m.ID, provider: p, err: err}
+			conns[i] = connect(i)
 		})
 	}
 	wg.Wait()
 	return conns
 }
 
-// unreachableAccount stands for a member account tagctl could not connect
-// to: listing it fails, so the scan is partial, and so does tagging it.
-type unreachableAccount struct {
-	account string
-	err     error
+// unreachableOf turns the failed connections into unreachableAccounts and
+// returns them with the providers of the others.
+func unreachableOf(conns []connection) []provider.Provider {
+	providers := make([]provider.Provider, 0, len(conns))
+	for _, conn := range conns {
+		if conn.err != nil {
+			log.Error("Providers: Failed to initialize %s, its resources will be missing: %v", conn.label, conn.err)
+			providers = append(providers, unreachableAccount{providerName: conn.providerName, account: conn.account, err: conn.err})
+			continue
+		}
+		providers = append(providers, conn.provider)
+	}
+	return providers
 }
 
-func (u unreachableAccount) Name() string      { return providerAWS }
+// unreachableAccount stands for a member account or project tagctl could not
+// connect to: listing it fails, so the scan is partial, and so does tagging it.
+type unreachableAccount struct {
+	providerName string
+	account      string
+	err          error
+}
+
+func (u unreachableAccount) Name() string      { return u.providerName }
 func (u unreachableAccount) AccountID() string { return u.account }
 func (u unreachableAccount) ListResources(context.Context) ([]types.Resource, error) {
 	return nil, fmt.Errorf("account %s: %w", u.account, u.err)
@@ -222,5 +252,5 @@ func (u unreachableAccount) ApplyTags(context.Context, string, map[string]string
 	return fmt.Errorf("account %s: %w", u.account, u.err)
 }
 func (u unreachableAccount) Target() provider.Target {
-	return provider.Target{Provider: providerAWS, Account: u.account, Identity: "-", Via: "unreachable", Scope: []string{"-"}, ScopeKind: provider.ScopeRegions}
+	return provider.Target{Provider: u.providerName, Account: u.account, Identity: "-", Via: "unreachable", Scope: []string{"-"}, ScopeKind: provider.ScopeRegions}
 }

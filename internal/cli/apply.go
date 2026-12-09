@@ -79,7 +79,10 @@ var applyKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{
 // applyGCPCmd applies the plan changes of Google Cloud resources only.
 var applyGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Apply the planned changes to Google Cloud resources only", `  tagctl apply gcp
   tagctl apply gcp --impersonate-service-account tagctl-apply@my-project.iam.gserviceaccount.com`,
-	runApply, addApplyFlags, addGCPFlags)
+	runApply, addApplyFlags, func(cmd *cobra.Command) {
+		addGCPFlags(cmd)
+		addGCPDiscoveryFlags(cmd)
+	})
 
 func init() {
 	applyCmd.Args = cobra.NoArgs
@@ -166,6 +169,7 @@ func runApply(cmd *cobra.Command, args []string) error {
 	}
 
 	limitOrganizationToPlan(cfg, plan)
+	limitGCPOrganizationToPlan(cfg, plan)
 
 	// A mock apply is used when asked for, or when no provider is configured.
 	simulated := useMock || !hasConfiguredProviders(cfg)
