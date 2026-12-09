@@ -172,12 +172,15 @@ is AWS only and keeps its flags. The bare commands take no arguments
 ## GCP Provider
 
 `internal/provider/gcp` uses `google.golang.org/api` (REST) with Application
-Default Credentials (`findCredentials` seam). Compute calls sit behind the
-`computeAPI` interface: `restCompute` implements it and is tested against an
-`httptest` server, the provider is tested with `fakeCompute`. Labels are
-replaced whole with the label fingerprint (`updateLabels`: get, merge,
-validate, setLabels, wait for the zonal operation). Types use the Terraform
-names (`google_compute_instance`) and `terraform.providerFrom` maps
+Default Credentials (`findCredentials` seam). API calls sit behind
+`computeAPI` (instances and disks, zonal and regional, addressed by
+`computeRef`) and `storageAPI` (buckets): `restCompute`/`restStorage`
+implement them and are tested against `httptest` servers, the provider is
+tested with `fakeCompute`/`fakeStorage`. Compute labels are replaced whole
+with the label fingerprint (get, merge, validate, setLabels, wait for the
+operation); bucket labels are patched key by key with an
+`ifMetagenerationMatch` precondition. Types use the Terraform names
+(`google_compute_instance`, `google_compute_disk`, `google_storage_bucket`) and `terraform.providerFrom` maps
 `google`/`google-beta` to `gcp`. `scanPermissions`/`applyPermissions` must
 equal the custom roles in `permissions/gcp/`
 (`TestPermissionRoles_CoverProvider`). The CLI seam is `newGCPProvider`.

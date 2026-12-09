@@ -276,6 +276,8 @@ func (o AWSOrganization) validate() error {
 // GCP resource types, named as in the Terraform google provider.
 const (
 	GCPComputeInstance = "google_compute_instance"
+	GCPComputeDisk     = "google_compute_disk"
+	GCPStorageBucket   = "google_storage_bucket"
 )
 
 // GCPAccount is one Google Cloud project. Credentials come from Application

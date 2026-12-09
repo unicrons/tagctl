@@ -9,4 +9,9 @@ stage: GA
 includedPermissions:
 - compute.instances.get
 - compute.instances.setLabels
+- compute.disks.get
+- compute.disks.setLabels
 - compute.zoneOperations.get
+- compute.regionOperations.get
+- storage.buckets.get
+- storage.buckets.update
