@@ -40,6 +40,7 @@ func buildPermissionTypes() map[string]string {
 		"compute.instances.list":       ResourceTypeInstance,
 		"compute.disks.list":           ResourceTypeDisk,
 		"storage.buckets.list":         ResourceTypeBucket,
+		"compute.snapshots.list":       "the source_volume parent of google_compute_snapshot",
 		"compute.zoneOperations.get":   "zonal Compute Engine resources",
 		"compute.regionOperations.get": "regional Compute Engine resources",
 		"compute.globalOperations.get": "global Compute Engine resources",

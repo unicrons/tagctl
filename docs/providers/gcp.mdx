@@ -235,6 +235,15 @@ is lost; the window is one request long.
 IDs are full resource names, and `apply` refuses one in another project than the one it connected
 to.
 
+## Inheritance
+
+The scan records three parents for [`rules.inherit`](/rules#inheritance-rules): the project of
+every resource (`from: project`, the labels of `google_project`), the instance a disk is attached
+to (`attached_instance`) and the disk a snapshot was taken from (`source_volume`). The last two
+cost one more Compute Engine listing each, only when the scan found disks or snapshots; they need
+`compute.disks.list` and `compute.snapshots.list`, both in the scan role. GCP networks hold no
+labels, so there is no `vpc` relation.
+
 ## Limits
 
 <Warning>

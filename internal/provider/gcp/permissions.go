@@ -17,6 +17,8 @@ var (
 		"compute.instances.list",
 		"compute.disks.list",
 		"storage.buckets.list",
+		// The source disk of each snapshot, for rules.inherit.
+		"compute.snapshots.list",
 	}
 
 	// discoveryPermissions list the projects and folders below an

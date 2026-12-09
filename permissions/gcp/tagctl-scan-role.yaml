@@ -16,3 +16,4 @@ includedPermissions:
 - compute.instances.list
 - compute.disks.list
 - storage.buckets.list
+- compute.snapshots.list
