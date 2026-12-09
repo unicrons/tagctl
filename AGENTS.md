@@ -225,7 +225,7 @@ only the plan's accounts are connected. The engine lists at most
 - `-c, --config` — config file (default `./tagctl.yaml`)
 - `-o, --output` — stdout format, case-insensitive, checked by each command with
   `outputFormatFor` (first listed is the default when unset): scan
-  `table|json|csv`; cost `table|json|csv`; plan, diff, normalize, terraform `table|json`;
+  `table|json|csv`; cost `table|json|csv`; diff `table|json|csv`; plan, normalize, terraform `table|json`;
   evaluate `json`; apply, init, validate, version `table`. Anything else exits 2
 - `-l, --log-level` — `error`, `info`, `debug`; anything else exits 2
 
