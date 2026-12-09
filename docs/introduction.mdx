@@ -137,8 +137,9 @@ tagctl scans **AWS**: 106 resource types across compute, networking, storage,
 databases, analytics, messaging, security and developer tools. The full table is
 on the [AWS provider](/providers/aws) page.
 
-It also scans **Kubernetes** clusters: pods, deployments, services, namespaces,
-config maps and (opt-in) secrets, with labels as the tags. Label values cannot
+It also scans **Kubernetes** clusters: pods, workloads (deployments, stateful
+sets, daemon sets, jobs, cron jobs), services, namespaces, config maps and
+(opt-in) secrets, with labels as the tags. Label values cannot
 hold every string a cloud tag can; see the
 [Kubernetes provider](/providers/kubernetes#limits) page.
 

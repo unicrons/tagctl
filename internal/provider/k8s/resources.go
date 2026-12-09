@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -301,4 +302,110 @@ func copyLabels(labels map[string]string) map[string]string {
 		result[k] = v
 	}
 	return result
+}
+
+// listStatefulSets lists all stateful sets in a namespace.
+func (p *Provider) listStatefulSets(ctx context.Context, namespace string) ([]types.Resource, error) {
+	var resources []types.Resource
+	err := eachPage(ctx, metav1.ListOptions{}, p.clientset.AppsV1().StatefulSets(namespace).List, func(page *appsv1.StatefulSetList) {
+		for _, item := range page.Items {
+			resources = append(resources, p.newResource(ResourceTypeStatefulSet, item.ObjectMeta))
+		}
+	})
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "list_statefulsets", namespace, err)
+	}
+	return resources, nil
+}
+
+// listDaemonSets lists all daemon sets in a namespace.
+func (p *Provider) listDaemonSets(ctx context.Context, namespace string) ([]types.Resource, error) {
+	var resources []types.Resource
+	err := eachPage(ctx, metav1.ListOptions{}, p.clientset.AppsV1().DaemonSets(namespace).List, func(page *appsv1.DaemonSetList) {
+		for _, item := range page.Items {
+			resources = append(resources, p.newResource(ResourceTypeDaemonSet, item.ObjectMeta))
+		}
+	})
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "list_daemonsets", namespace, err)
+	}
+	return resources, nil
+}
+
+// listJobs lists the jobs in a namespace. Jobs a CronJob created are left
+// out: they take their labels from the CronJob's job template and are
+// replaced on the next run, so the CronJob is what gets labelled.
+func (p *Provider) listJobs(ctx context.Context, namespace string) ([]types.Resource, error) {
+	var resources []types.Resource
+	err := eachPage(ctx, metav1.ListOptions{}, p.clientset.BatchV1().Jobs(namespace).List, func(page *batchv1.JobList) {
+		for _, item := range page.Items {
+			if ownedByCronJob(item.OwnerReferences) {
+				continue
+			}
+			resources = append(resources, p.newResource(ResourceTypeJob, item.ObjectMeta))
+		}
+	})
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "list_jobs", namespace, err)
+	}
+	return resources, nil
+}
+
+// listCronJobs lists all cron jobs in a namespace.
+func (p *Provider) listCronJobs(ctx context.Context, namespace string) ([]types.Resource, error) {
+	var resources []types.Resource
+	err := eachPage(ctx, metav1.ListOptions{}, p.clientset.BatchV1().CronJobs(namespace).List, func(page *batchv1.CronJobList) {
+		for _, item := range page.Items {
+			resources = append(resources, p.newResource(ResourceTypeCronJob, item.ObjectMeta))
+		}
+	})
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "list_cronjobs", namespace, err)
+	}
+	return resources, nil
+}
+
+func ownedByCronJob(owners []metav1.OwnerReference) bool {
+	for _, owner := range owners {
+		if owner.Kind == "CronJob" && strings.HasPrefix(owner.APIVersion, "batch/") {
+			return true
+		}
+	}
+	return false
+}
+
+// patchStatefulSetLabels patches labels on a stateful set.
+func (p *Provider) patchStatefulSetLabels(ctx context.Context, namespace, name string, patch []byte) error {
+	_, err := p.clientset.AppsV1().StatefulSets(namespace).Patch(ctx, name, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return provider.NewProviderError(providerName, "patch_statefulset_labels", buildResourceID(ResourceTypeStatefulSet, namespace, name), err)
+	}
+	return nil
+}
+
+// patchDaemonSetLabels patches labels on a daemon set.
+func (p *Provider) patchDaemonSetLabels(ctx context.Context, namespace, name string, patch []byte) error {
+	_, err := p.clientset.AppsV1().DaemonSets(namespace).Patch(ctx, name, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return provider.NewProviderError(providerName, "patch_daemonset_labels", buildResourceID(ResourceTypeDaemonSet, namespace, name), err)
+	}
+	return nil
+}
+
+// patchJobLabels patches labels on a job.
+func (p *Provider) patchJobLabels(ctx context.Context, namespace, name string, patch []byte) error {
+	_, err := p.clientset.BatchV1().Jobs(namespace).Patch(ctx, name, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return provider.NewProviderError(providerName, "patch_job_labels", buildResourceID(ResourceTypeJob, namespace, name), err)
+	}
+	return nil
+}
+
+// patchCronJobLabels patches labels on a cron job.
+func (p *Provider) patchCronJobLabels(ctx context.Context, namespace, name string, patch []byte) error {
+	_, err := p.clientset.BatchV1().CronJobs(namespace).Patch(ctx, name, k8stypes.MergePatchType, patch, metav1.PatchOptions{})
+	if err != nil {
+		return provider.NewProviderError(providerName, "patch_cronjob_labels", buildResourceID(ResourceTypeCronJob, namespace, name), err)
+	}
+	return nil
 }

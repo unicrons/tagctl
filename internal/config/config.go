@@ -90,12 +90,16 @@ type KubernetesCluster struct {
 
 // Kubernetes resource types accepted in resource_types.
 const (
-	KubernetesPod        = "k8s_pod"
-	KubernetesDeployment = "k8s_deployment"
-	KubernetesService    = "k8s_service"
-	KubernetesNamespace  = "k8s_namespace"
-	KubernetesConfigMap  = "k8s_configmap"
-	KubernetesSecret     = "k8s_secret"
+	KubernetesPod         = "k8s_pod"
+	KubernetesDeployment  = "k8s_deployment"
+	KubernetesService     = "k8s_service"
+	KubernetesNamespace   = "k8s_namespace"
+	KubernetesConfigMap   = "k8s_configmap"
+	KubernetesSecret      = "k8s_secret"
+	KubernetesStatefulSet = "k8s_statefulset"
+	KubernetesDaemonSet   = "k8s_daemonset"
+	KubernetesJob         = "k8s_job"
+	KubernetesCronJob     = "k8s_cronjob"
 )
 
 // KubernetesResourceTypes are every value resource_types accepts.
@@ -106,6 +110,10 @@ var KubernetesResourceTypes = []string{
 	KubernetesNamespace,
 	KubernetesConfigMap,
 	KubernetesSecret,
+	KubernetesStatefulSet,
+	KubernetesDaemonSet,
+	KubernetesJob,
+	KubernetesCronJob,
 }
 
 // KubernetesDefaultResourceTypes are scanned when resource_types is empty.
@@ -116,6 +124,10 @@ var KubernetesDefaultResourceTypes = []string{
 	KubernetesService,
 	KubernetesNamespace,
 	KubernetesConfigMap,
+	KubernetesStatefulSet,
+	KubernetesDaemonSet,
+	KubernetesJob,
+	KubernetesCronJob,
 }
 
 func (k KubernetesCluster) validateResourceTypes(i int) error {

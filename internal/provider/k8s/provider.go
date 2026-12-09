@@ -28,12 +28,16 @@ const providerName = "kubernetes"
 
 // Supported resource types.
 const (
-	ResourceTypePod        = config.KubernetesPod
-	ResourceTypeDeployment = config.KubernetesDeployment
-	ResourceTypeService    = config.KubernetesService
-	ResourceTypeNamespace  = config.KubernetesNamespace
-	ResourceTypeConfigMap  = config.KubernetesConfigMap
-	ResourceTypeSecret     = config.KubernetesSecret
+	ResourceTypePod         = config.KubernetesPod
+	ResourceTypeDeployment  = config.KubernetesDeployment
+	ResourceTypeService     = config.KubernetesService
+	ResourceTypeNamespace   = config.KubernetesNamespace
+	ResourceTypeConfigMap   = config.KubernetesConfigMap
+	ResourceTypeSecret      = config.KubernetesSecret
+	ResourceTypeStatefulSet = config.KubernetesStatefulSet
+	ResourceTypeDaemonSet   = config.KubernetesDaemonSet
+	ResourceTypeJob         = config.KubernetesJob
+	ResourceTypeCronJob     = config.KubernetesCronJob
 )
 
 // Provider implements the provider.Provider interface for Kubernetes.
@@ -218,11 +222,15 @@ type namespacedLister func(ctx context.Context, namespace string) ([]types.Resou
 
 func (p *Provider) namespacedListers() map[string]namespacedLister {
 	return map[string]namespacedLister{
-		ResourceTypePod:        p.listPods,
-		ResourceTypeDeployment: p.listDeployments,
-		ResourceTypeService:    p.listServices,
-		ResourceTypeConfigMap:  p.listConfigMaps,
-		ResourceTypeSecret:     p.listSecrets,
+		ResourceTypePod:         p.listPods,
+		ResourceTypeDeployment:  p.listDeployments,
+		ResourceTypeService:     p.listServices,
+		ResourceTypeConfigMap:   p.listConfigMaps,
+		ResourceTypeSecret:      p.listSecrets,
+		ResourceTypeStatefulSet: p.listStatefulSets,
+		ResourceTypeDaemonSet:   p.listDaemonSets,
+		ResourceTypeJob:         p.listJobs,
+		ResourceTypeCronJob:     p.listCronJobs,
 	}
 }
 
@@ -330,6 +338,14 @@ func (p *Provider) patchLabels(ctx context.Context, operation, resourceID, resou
 		return p.patchConfigMapLabels(ctx, namespace, name, patch)
 	case ResourceTypeSecret:
 		return p.patchSecretLabels(ctx, namespace, name, patch)
+	case ResourceTypeStatefulSet:
+		return p.patchStatefulSetLabels(ctx, namespace, name, patch)
+	case ResourceTypeDaemonSet:
+		return p.patchDaemonSetLabels(ctx, namespace, name, patch)
+	case ResourceTypeJob:
+		return p.patchJobLabels(ctx, namespace, name, patch)
+	case ResourceTypeCronJob:
+		return p.patchCronJobLabels(ctx, namespace, name, patch)
 	default:
 		return provider.NewProviderError(providerName, operation, resourceID,
 			&UnsupportedResourceError{ResourceType: resourceType})
