@@ -561,7 +561,6 @@ func TestValidate_GCP(t *testing.T) {
 		{"project twice", []GCPAccount{{Project: "my-project"}, {Project: "my-project"}}, "listed twice"},
 		{"two default entries", []GCPAccount{{}, {}}, "only one entry may omit project"},
 		{"zone instead of region", []GCPAccount{{Project: "my-project", Regions: []string{"europe-west1-b"}}}, "not a zone"},
-		{"credentials file", []GCPAccount{{Project: "my-project", CredentialsFile: "/keys/sa.json"}}, "credentials_file is not supported yet"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -577,5 +576,16 @@ func TestValidate_GCP(t *testing.T) {
 				t.Fatalf("Validate() = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestValidate_GCPIdentity(t *testing.T) {
+	ok := Config{Clouds: CloudsConfig{GCP: []GCPAccount{{Project: "my-project", CredentialsFile: "~/keys/a.json", ImpersonateServiceAccount: "tagctl-scan@my-project.iam.gserviceaccount.com"}}}}
+	if err := ok.Validate(); err != nil {
+		t.Errorf("Validate() = %v", err)
+	}
+	bad := Config{Clouds: CloudsConfig{GCP: []GCPAccount{{ImpersonateServiceAccount: "arn:aws:iam::1:role/X"}}}}
+	if err := bad.Validate(); err == nil || !strings.Contains(err.Error(), "invalid impersonate_service_account") {
+		t.Errorf("Validate() = %v", err)
 	}
 }

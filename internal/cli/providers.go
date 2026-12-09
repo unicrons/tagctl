@@ -88,6 +88,11 @@ func loadConfigWithFlags(cmd *cobra.Command) (*config.Config, error) {
 				return flagErr
 			}
 		}
+		if cmd.Flags().Lookup(flagImpersonateAccount) != nil {
+			if flagErr := applyGCPFlags(cfg, readGCPFlags(cmd)); flagErr != nil {
+				return flagErr
+			}
+		}
 		if cmd.Flags().Lookup(flagKubeconfig) != nil {
 			return applyKubernetesFlags(cfg, readKubernetesFlags(cmd))
 		}

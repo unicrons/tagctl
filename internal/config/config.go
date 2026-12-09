@@ -290,13 +290,19 @@ type GCPAccount struct {
 	// Regions limits the scan to these regions; empty means every region.
 	Regions []string `yaml:"regions" mapstructure:"regions"`
 
-	// CredentialsFile is reserved for a service account key file.
+	// CredentialsFile is the path of a service account key file, used
+	// instead of Application Default Credentials. The key stays in its file.
 	CredentialsFile string `yaml:"credentials_file" mapstructure:"credentials_file"`
+
+	// ImpersonateServiceAccount is the e-mail of a service account to act
+	// as; the base credentials need roles/iam.serviceAccountTokenCreator on it.
+	ImpersonateServiceAccount string `yaml:"impersonate_service_account" mapstructure:"impersonate_service_account"`
 }
 
 var (
 	gcpProjectPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 	gcpRegionPattern  = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+$`)
+	gcpServiceAccount = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z0-9.-]+\.gserviceaccount\.com$`)
 )
 
 // validateGCP checks the clouds.gcp entries.
@@ -318,8 +324,8 @@ func (c *Config) validateGCP() error {
 				return fmt.Errorf("gcp[%d]: invalid region %q, want a region such as europe-west1 (not a zone)", i, region)
 			}
 		}
-		if acc.CredentialsFile != "" {
-			return fmt.Errorf("gcp[%d]: credentials_file is not supported yet; point %s at the file instead", i, "GOOGLE_APPLICATION_CREDENTIALS")
+		if acc.ImpersonateServiceAccount != "" && !gcpServiceAccount.MatchString(acc.ImpersonateServiceAccount) {
+			return fmt.Errorf("gcp[%d]: invalid impersonate_service_account %q, want a service account e-mail (name@project.iam.gserviceaccount.com)", i, acc.ImpersonateServiceAccount)
 		}
 	}
 	return nil

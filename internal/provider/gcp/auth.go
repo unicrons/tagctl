@@ -3,15 +3,20 @@ package gcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"google.golang.org/api/impersonate"
+	"google.golang.org/api/option"
 
+	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/log"
 	"github.com/unicrons/tagctl/internal/provider"
 )
@@ -22,6 +27,13 @@ const cloudPlatformScope = "https://www.googleapis.com/auth/cloud-platform"
 // credentialsEnv is the variable Application Default Credentials read a
 // credentials file from.
 const credentialsEnv = "GOOGLE_APPLICATION_CREDENTIALS" // #nosec G101 -- the variable's name, not a credential
+
+// impersonationOptions builds the client the IAM Credentials API is called
+// with: the base credentials. Tests replace it to keep the call local, since
+// the impersonate package does not honour option.WithEndpoint.
+var impersonationOptions = func(base oauth2.TokenSource) []option.ClientOption {
+	return []option.ClientOption{option.WithTokenSource(base)}
+}
 
 // projectEnvs name the project when the configuration and the credentials do not.
 var projectEnvs = []string{"GOOGLE_CLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT"}
@@ -34,24 +46,83 @@ type credentials struct {
 	via      string
 }
 
-// findCredentials resolves Application Default Credentials: the file in
-// GOOGLE_APPLICATION_CREDENTIALS, the gcloud application-default login, or
-// the metadata server. It fetches a token, so bad credentials fail here.
-var findCredentials = func(ctx context.Context) (credentials, error) {
-	creds, err := google.FindDefaultCredentials(ctx, cloudPlatformScope)
+// findCredentials resolves the credentials of one project entry: the
+// service account key in credentials_file, else Application Default
+// Credentials (GOOGLE_APPLICATION_CREDENTIALS, the gcloud application-default
+// login, the metadata server); then, with impersonate_service_account, a
+// token of that service account minted with them. It fetches a token, so bad
+// credentials and a missing impersonation grant fail here.
+var findCredentials = func(ctx context.Context, account config.GCPAccount) (credentials, error) {
+	creds, err := baseCredentials(ctx, account.CredentialsFile)
 	if err != nil {
-		return credentials{}, provider.NewProviderError(providerName, "find_credentials", "",
-			wrapHint(err, "run 'gcloud auth application-default login' or set "+credentialsEnv))
+		return credentials{}, err
 	}
-	token, err := creds.TokenSource.Token()
+	if account.ImpersonateServiceAccount != "" {
+		tokens, impErr := impersonate.CredentialsTokenSource(ctx, impersonate.CredentialsConfig{
+			TargetPrincipal: account.ImpersonateServiceAccount,
+			Scopes:          []string{cloudPlatformScope},
+		}, impersonationOptions(creds.tokens)...)
+		if impErr != nil {
+			return credentials{}, provider.NewProviderError(providerName, "impersonate", account.ImpersonateServiceAccount, impErr)
+		}
+		creds.tokens = tokens
+		creds.identity = account.ImpersonateServiceAccount
+		creds.via += " + impersonation"
+	}
+
+	token, err := creds.tokens.Token()
 	if err != nil {
-		return credentials{}, provider.NewProviderError(providerName, "get_token", "", err)
+		hint := "check the credentials"
+		if account.ImpersonateServiceAccount != "" {
+			hint = "the base identity needs roles/iam.serviceAccountTokenCreator on " + account.ImpersonateServiceAccount
+		}
+		return credentials{}, provider.NewProviderError(providerName, "get_token", "", wrapHint(err, hint))
 	}
-	identity, via := describeCredentials(creds.JSON, os.Getenv(credentialsEnv))
-	if identity == "" {
-		identity = tokenEmail(ctx, http.DefaultClient, token.AccessToken)
+	if creds.identity == "" {
+		creds.identity = tokenEmail(ctx, http.DefaultClient, token.AccessToken)
 	}
-	return credentials{tokens: creds.TokenSource, project: creds.ProjectID, identity: identity, via: via}, nil
+	return creds, nil
+}
+
+// baseCredentials loads a service account key file, or Application Default
+// Credentials without one.
+func baseCredentials(ctx context.Context, file string) (credentials, error) {
+	if file == "" {
+		creds, err := google.FindDefaultCredentials(ctx, cloudPlatformScope)
+		if err != nil {
+			return credentials{}, provider.NewProviderError(providerName, "find_credentials", "",
+				wrapHint(err, "run 'gcloud auth application-default login' or set "+credentialsEnv))
+		}
+		identity, via := describeCredentials(creds.JSON, os.Getenv(credentialsEnv))
+		return credentials{tokens: creds.TokenSource, project: creds.ProjectID, identity: identity, via: via}, nil
+	}
+
+	raw, err := os.ReadFile(filepath.Clean(expandHome(file)))
+	if err != nil {
+		return credentials{}, provider.NewProviderError(providerName, "read_credentials_file", file, err)
+	}
+	var parsed credentialsFile
+	if err = json.Unmarshal(raw, &parsed); err != nil || parsed.Type != string(google.ServiceAccount) {
+		// Other credential files (workload identity federation can run a
+		// command) are only taken from GOOGLE_APPLICATION_CREDENTIALS.
+		return credentials{}, provider.NewProviderError(providerName, "read_credentials_file", file,
+			fmt.Errorf("not a service account key (type %q); point %s at other credential files", parsed.Type, credentialsEnv))
+	}
+	creds, err := google.CredentialsFromJSONWithType(ctx, raw, google.ServiceAccount, cloudPlatformScope)
+	if err != nil {
+		return credentials{}, provider.NewProviderError(providerName, "read_credentials_file", file, err)
+	}
+	return credentials{tokens: creds.TokenSource, project: creds.ProjectID, identity: parsed.ClientEmail, via: "credentials file"}, nil
+}
+
+// expandHome expands a leading ~/ to the home directory.
+func expandHome(path string) string {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return path
 }
 
 // credentialsFile is the subset of an ADC JSON file tagctl describes.
