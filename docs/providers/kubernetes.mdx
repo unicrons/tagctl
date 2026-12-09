@@ -16,6 +16,10 @@ Labels are the tags: tagctl reads `metadata.labels` and `apply` writes them with
 | Service | `k8s_service` | Yes |
 | Namespace | `k8s_namespace` | Yes |
 | ConfigMap | `k8s_configmap` | Yes |
+| StatefulSet | `k8s_statefulset` | Yes |
+| DaemonSet | `k8s_daemonset` | Yes |
+| Job | `k8s_job` | Yes (Jobs a CronJob created are skipped: label the CronJob) |
+| CronJob | `k8s_cronjob` | Yes |
 | Secret | `k8s_secret` | No, opt-in |
 
 Secrets are scanned only when `k8s_secret` is listed in `resource_types`. tagctl reads them through
@@ -44,10 +48,10 @@ is the namespace (empty for namespaces themselves). Its ID is `<type>/<namespace
 - **Use a policy that labels can satisfy.** When the same policy also covers AWS with e-mail
   owners, keep the clusters in a config file of their own (`--config`) with a pattern such as
   `^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$` for `owner`.
-- **Only the six types above.** StatefulSets, DaemonSets, Jobs, CronJobs, Ingresses, PVCs and
-  custom resources are not scanned.
-- **Only the object's own `metadata.labels`.** Labelling a Deployment does not change its pod
-  template, so its pods keep their labels; a pod labelled directly loses the label when it is
+- **Only the ten types above.** Ingresses, PVCs, ReplicaSets and custom resources are not
+  scanned.
+- **Only the object's own `metadata.labels`.** Labelling a Deployment, StatefulSet, DaemonSet or
+  CronJob does not change its pod or job template, so its pods and jobs keep their labels; a pod labelled directly loses the label when it is
   recreated. Fix pod labels in the workload manifest.
 - **`apply` patches live objects.** A GitOps controller or the next `helm upgrade` can revert a
   label that is not in the source manifest. Treat `apply` as a stopgap and the plan as the list of
@@ -257,7 +261,10 @@ rules:
     resources: ["pods", "services", "namespaces", "configmaps"]
     verbs: ["get", "list"]
   - apiGroups: ["apps"]
-    resources: ["deployments"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
     verbs: ["get", "list"]
 ```
 
@@ -284,7 +291,10 @@ rules:
     resources: ["pods", "services", "namespaces", "configmaps"]
     verbs: ["get", "list", "patch"]
   - apiGroups: ["apps"]
-    resources: ["deployments"]
+    resources: ["deployments", "statefulsets", "daemonsets"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs", "cronjobs"]
     verbs: ["get", "list", "patch"]
 ```
 

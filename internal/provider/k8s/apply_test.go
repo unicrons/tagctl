@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,6 +37,10 @@ func applyFixture(t *testing.T) (*Provider, *fake.Clientset) {
 		&corev1.Service{ObjectMeta: labelled(applyNamespace)},
 		&corev1.ConfigMap{ObjectMeta: labelled(applyNamespace)},
 		&corev1.Namespace{ObjectMeta: labelled("")},
+		&appsv1.StatefulSet{ObjectMeta: labelled(applyNamespace)},
+		&appsv1.DaemonSet{ObjectMeta: labelled(applyNamespace)},
+		&batchv1.Job{ObjectMeta: labelled(applyNamespace)},
+		&batchv1.CronJob{ObjectMeta: labelled(applyNamespace)},
 	)
 	metadataClient := fakeMetadata(t, secretMetadata(applyNamespace, applyName, map[string]string{"app": "api"}))
 	return NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster"}), clientset
@@ -59,6 +64,14 @@ func typedLabels(t *testing.T, clientset *fake.Clientset, resourceType string) m
 		meta, err = clientset.CoreV1().ConfigMaps(applyNamespace).Get(ctx, applyName, opts)
 	case ResourceTypeNamespace:
 		meta, err = clientset.CoreV1().Namespaces().Get(ctx, applyName, opts)
+	case ResourceTypeStatefulSet:
+		meta, err = clientset.AppsV1().StatefulSets(applyNamespace).Get(ctx, applyName, opts)
+	case ResourceTypeDaemonSet:
+		meta, err = clientset.AppsV1().DaemonSets(applyNamespace).Get(ctx, applyName, opts)
+	case ResourceTypeJob:
+		meta, err = clientset.BatchV1().Jobs(applyNamespace).Get(ctx, applyName, opts)
+	case ResourceTypeCronJob:
+		meta, err = clientset.BatchV1().CronJobs(applyNamespace).Get(ctx, applyName, opts)
 	default:
 		t.Fatalf("no typed getter for %s", resourceType)
 	}
@@ -91,6 +104,10 @@ func TestApplyTags_MergesLabelsIntoEveryTypedResource(t *testing.T) {
 		{ResourceTypeService, "k8s_service/payments/api"},
 		{ResourceTypeConfigMap, "k8s_configmap/payments/api"},
 		{ResourceTypeNamespace, "k8s_namespace/api"},
+		{ResourceTypeStatefulSet, "k8s_statefulset/payments/api"},
+		{ResourceTypeDaemonSet, "k8s_daemonset/payments/api"},
+		{ResourceTypeJob, "k8s_job/payments/api"},
+		{ResourceTypeCronJob, "k8s_cronjob/payments/api"},
 	}
 
 	for _, tt := range tests {
@@ -220,6 +237,10 @@ func TestPatchLabels_EachFunctionPatchesItsOwnResource(t *testing.T) {
 		{ResourceTypeService, "services", func(p *Provider) error { return p.patchServiceLabels(ctx, applyNamespace, applyName, patch) }},
 		{ResourceTypeConfigMap, "configmaps", func(p *Provider) error { return p.patchConfigMapLabels(ctx, applyNamespace, applyName, patch) }},
 		{ResourceTypeNamespace, "namespaces", func(p *Provider) error { return p.patchNamespaceLabels(ctx, applyName, patch) }},
+		{ResourceTypeStatefulSet, "statefulsets", func(p *Provider) error { return p.patchStatefulSetLabels(ctx, applyNamespace, applyName, patch) }},
+		{ResourceTypeDaemonSet, "daemonsets", func(p *Provider) error { return p.patchDaemonSetLabels(ctx, applyNamespace, applyName, patch) }},
+		{ResourceTypeJob, "jobs", func(p *Provider) error { return p.patchJobLabels(ctx, applyNamespace, applyName, patch) }},
+		{ResourceTypeCronJob, "cronjobs", func(p *Provider) error { return p.patchCronJobLabels(ctx, applyNamespace, applyName, patch) }},
 	}
 
 	for _, tt := range tests {
@@ -282,6 +303,10 @@ func TestPatchLabels_WrapAPIErrorsWithOperationAndResourceID(t *testing.T) {
 		{"patch_configmap_labels", "k8s_configmap/payments/api", func(p *Provider) error { return p.patchConfigMapLabels(ctx, applyNamespace, applyName, nil) }},
 		{"patch_namespace_labels", "k8s_namespace/api", func(p *Provider) error { return p.patchNamespaceLabels(ctx, applyName, nil) }},
 		{"patch_secret_labels", "k8s_secret/payments/api", func(p *Provider) error { return p.patchSecretLabels(ctx, applyNamespace, applyName, nil) }},
+		{"patch_statefulset_labels", "k8s_statefulset/payments/api", func(p *Provider) error { return p.patchStatefulSetLabels(ctx, applyNamespace, applyName, nil) }},
+		{"patch_daemonset_labels", "k8s_daemonset/payments/api", func(p *Provider) error { return p.patchDaemonSetLabels(ctx, applyNamespace, applyName, nil) }},
+		{"patch_job_labels", "k8s_job/payments/api", func(p *Provider) error { return p.patchJobLabels(ctx, applyNamespace, applyName, nil) }},
+		{"patch_cronjob_labels", "k8s_cronjob/payments/api", func(p *Provider) error { return p.patchCronJobLabels(ctx, applyNamespace, applyName, nil) }},
 	}
 
 	for _, tt := range tests {

@@ -103,10 +103,10 @@ means the same thing wherever it is reported.
 The CLI runs AWS and Kubernetes today. The state of each provider is in the
 [provider status](/development#provider-status) table.
 
-- **Kubernetes**: `scan`, `plan` and `apply` cover pods, deployments, services,
-  namespaces, config maps and secrets. What is left is more resource types
-  (StatefulSets, DaemonSets, Jobs) and annotations as a second tag source for
-  values labels cannot hold.
+- **Kubernetes**: `scan`, `plan` and `apply` cover pods, deployments,
+  StatefulSets, DaemonSets, Jobs, CronJobs, services, namespaces, config maps
+  and secrets. What is left is annotations as a second tag source for values
+  labels cannot hold.
 - **GCP**: started. `scan`, `plan` and `apply` cover Compute Engine
   instances and disks and Cloud Storage buckets with Application Default
   Credentials, a service account key or impersonation, every project of an
