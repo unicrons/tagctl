@@ -1948,6 +1948,19 @@ Release binaries and images carry the release version, its commit and the
 build time. Binaries built with `go install` report `dev`, `none` and
 `unknown`; `make build` stamps `git describe`, the commit and the build time.
 
+## tagctl completion
+
+Print a shell completion script for `bash`, `zsh`, `fish` or `powershell`.
+
+```bash
+source <(tagctl completion zsh)        # zsh
+eval "$(tagctl completion bash)"       # bash, with the bash-completion package
+tagctl completion fish | source        # fish
+```
+
+See [Shell Completion](/getting-started#shell-completion) for where each line
+goes.
+
 ## CI/CD Integration
 
 <Tabs>
