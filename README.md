@@ -67,6 +67,7 @@ tagctl apply   # Fix it.           → tags written after a confirmation prompt
 |---|---|
 | **Wide coverage** | 106 AWS resource types, the same services Prowler audits, from EC2 and S3 to GuardDuty, WAF, Bedrock and IAM roles. Every region unless you say otherwise. See [the full list](docs/providers/aws.mdx). |
 | **GCP** | Compute Engine instances and disks and Cloud Storage buckets, with labels as the tags. See [the provider page](docs/providers/gcp.mdx). |
+| **Azure** | Every resource type Resource Manager lists, and resource groups, through the Tags API. See [the provider page](docs/providers/azure.mdx). |
 | **Kubernetes too** | Pods, deployments, stateful sets, daemon sets, jobs, cron jobs, services, namespaces and config maps, with labels as the tags. See [the provider page](docs/providers/kubernetes.mdx) for what label values cannot hold. |
 | **Fixes, not just findings** | Infer tags from resource names (`web-prod-api` → `environment: prod`), fill gaps with conditional defaults, preview with `plan`, write with `apply`. |
 | **CI native** | SARIF for GitHub code scanning, JUnit for any CI, compliance gates (`--fail-under`, `--fail-on-new`) that exit `1` on a policy failure and `2` on any other error, and `diff` to report what got worse since a baseline. |
@@ -259,6 +260,7 @@ Inputs, the `exit-code` output, OIDC setup and SARIF upload are in the
 | [Commands](docs/commands.mdx) | Flags, exit codes and CI gates |
 | [Rules](docs/rules.mdx) | Inference and defaults |
 | [AWS provider](docs/providers/aws.mdx) | Resource types and IAM policies |
+| [Azure provider](docs/providers/azure.mdx) | Resource types, permissions and tag limits |
 | [GCP provider](docs/providers/gcp.mdx) | Resource types, permissions and label limits |
 | [Kubernetes provider](docs/providers/kubernetes.mdx) | Resource types, RBAC and label limits |
 | [GitHub Action](docs/integrations/github-action.mdx) | Run tagctl in a workflow |

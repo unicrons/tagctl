@@ -551,6 +551,7 @@ func TestProviderFrom(t *testing.T) {
 		{"registry.terraform.io/hashicorp/aws", "aws"},
 		{"registry.terraform.io/hashicorp/google", "gcp"},
 		{"registry.terraform.io/hashicorp/google-beta", "gcp"},
+		{"registry.terraform.io/hashicorp/azurerm", "azure"},
 		{"aws", "aws"},
 		{"", ""},
 	}
