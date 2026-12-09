@@ -37,12 +37,12 @@ func TestRestCompute_ListInstancesPages(t *testing.T) {
 		_, _ = io.WriteString(w, `{"items":{"zones/us-central1-a":{"instances":[{"name":"batch-1","zone":"projects/p1/zones/us-central1-a"}]}}}`)
 	})
 
-	var got []instance
-	unreachable, err := c.ListInstances(context.Background(), "p1", func(i instance) { got = append(got, i) })
+	var got []labeled
+	unreachable, err := c.List(context.Background(), "p1", kindInstances, func(l labeled) { got = append(got, l) })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0].Zone != "europe-west1-b" || got[0].Labels["env"] != "prod" || got[0].Fingerprint != "fp" || got[1].Name != "batch-1" {
+	if len(got) != 2 || got[0].Ref != (computeRef{scopeZones, "europe-west1-b", kindInstances, "web-1"}) || got[0].Labels["env"] != "prod" || got[0].Fingerprint != "fp" || got[1].Ref.Name != "batch-1" {
 		t.Errorf("instances = %+v", got)
 	}
 	if len(unreachable) != 1 || unreachable[0] != "zones/asia-east1-a" {
@@ -70,7 +70,7 @@ func TestRestCompute_SetLabelsWaitsForTheOperation(t *testing.T) {
 		}
 	})
 
-	if err := c.SetInstanceLabels(context.Background(), "p1", "z1", "web-1", map[string]string{}, "fp"); err != nil {
+	if err := c.SetLabels(context.Background(), "p1", computeRef{scopeZones, "z1", kindInstances, "web-1"}, map[string]string{}, "fp"); err != nil {
 		t.Fatal(err)
 	}
 	if waits != 2 {
@@ -85,7 +85,7 @@ func TestRestCompute_OperationError(t *testing.T) {
 	c := computeServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, `{"name":"op-1","status":"DONE","error":{"errors":[{"code":"CONDITION_NOT_MET","message":"Labels fingerprint is invalid"}]}}`)
 	})
-	err := c.SetInstanceLabels(context.Background(), "p1", "z1", "web-1", map[string]string{"a": "b"}, "fp")
+	err := c.SetLabels(context.Background(), "p1", computeRef{scopeZones, "z1", kindInstances, "web-1"}, map[string]string{"a": "b"}, "fp")
 	if err == nil || !strings.Contains(err.Error(), "CONDITION_NOT_MET: Labels fingerprint is invalid") {
 		t.Errorf("error = %v", err)
 	}
@@ -99,11 +99,60 @@ func TestRestCompute_GetInstance(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `{"name":"web-1","zone":"projects/p1/zones/z1","labels":{"a":"b"},"labelFingerprint":"fp"}`)
 	})
-	got, err := c.GetInstance(context.Background(), "p1", "z1", "web-1")
+	got, err := c.Get(context.Background(), "p1", computeRef{scopeZones, "z1", kindInstances, "web-1"})
 	if err != nil || got.Fingerprint != "fp" || got.Labels["a"] != "b" {
 		t.Errorf("GetInstance() = %+v, %v", got, err)
 	}
-	if _, err = c.GetInstance(context.Background(), "p1", "z1", "gone"); err == nil {
+	if _, err = c.Get(context.Background(), "p1", computeRef{scopeZones, "z1", kindInstances, "gone"}); err == nil {
 		t.Error("a 404 must be an error")
+	}
+}
+
+func TestRestCompute_Disks(t *testing.T) {
+	var setPath, waitPath string
+	c := computeServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/projects/p1/aggregated/disks"):
+			_, _ = io.WriteString(w, `{"items":{"zones/europe-west1-b":{"disks":[{"name":"data-1","zone":"projects/p1/zones/europe-west1-b","labelFingerprint":"f1"}]},"regions/us-central1":{"disks":[{"name":"replica-1","region":"projects/p1/regions/us-central1","labels":{"a":"b"},"labelFingerprint":"f2"}]}}}`)
+		case strings.HasSuffix(r.URL.Path, "/projects/p1/regions/us-central1/disks/replica-1"):
+			_, _ = io.WriteString(w, `{"name":"replica-1","region":"projects/p1/regions/us-central1","labelFingerprint":"f2"}`)
+		case strings.HasSuffix(r.URL.Path, "/setLabels"):
+			setPath = r.URL.Path
+			_, _ = io.WriteString(w, `{"name":"op-2","status":"RUNNING"}`)
+		case strings.Contains(r.URL.Path, "/operations/"):
+			waitPath = r.URL.Path
+			_, _ = io.WriteString(w, `{"name":"op-2","status":"DONE"}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	})
+
+	var got []labeled
+	if _, err := c.List(context.Background(), "p1", kindDisks, func(l labeled) { got = append(got, l) }); err != nil {
+		t.Fatal(err)
+	}
+	refs := map[string]computeRef{}
+	for _, l := range got {
+		refs[l.Ref.Name] = l.Ref
+	}
+	if refs["data-1"] != (computeRef{scopeZones, "europe-west1-b", kindDisks, "data-1"}) || refs["replica-1"] != (computeRef{scopeRegions, "us-central1", kindDisks, "replica-1"}) {
+		t.Errorf("refs = %+v", refs)
+	}
+
+	regional := refs["replica-1"]
+	if l, err := c.Get(context.Background(), "p1", regional); err != nil || l.Fingerprint != "f2" {
+		t.Errorf("Get(regional disk) = %+v, %v", l, err)
+	}
+	if err := c.SetLabels(context.Background(), "p1", regional, map[string]string{"a": "c"}, "f2"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(setPath, "/regions/us-central1/disks/replica-1/setLabels") || !strings.HasSuffix(waitPath, "/regions/us-central1/operations/op-2/wait") {
+		t.Errorf("set %s, wait %s: want the regional endpoints", setPath, waitPath)
+	}
+	if _, err := c.List(context.Background(), "p1", "snapshots", func(labeled) {}); err == nil {
+		t.Error("an unknown kind must be an error")
+	}
+	if err := c.SetLabels(context.Background(), "p1", computeRef{scopeRegions, "r", kindInstances, "x"}, nil, ""); err == nil {
+		t.Error("a regional instance does not exist")
 	}
 }

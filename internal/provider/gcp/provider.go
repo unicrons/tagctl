@@ -13,6 +13,7 @@ import (
 
 	compute "google.golang.org/api/compute/v1"
 	"google.golang.org/api/option"
+	storage "google.golang.org/api/storage/v1"
 
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/log"
@@ -26,13 +27,22 @@ const providerName = "gcp"
 // Supported resource types, named as in the Terraform google provider.
 const (
 	ResourceTypeInstance = config.GCPComputeInstance
+	ResourceTypeDisk     = config.GCPComputeDisk
+	ResourceTypeBucket   = config.GCPStorageBucket
 )
+
+// computeKinds maps the Compute Engine types to the kind the API lists.
+var computeKinds = map[string]string{
+	ResourceTypeInstance: kindInstances,
+	ResourceTypeDisk:     kindDisks,
+}
 
 // Provider implements provider.Provider for one Google Cloud project.
 type Provider struct {
 	project string
 	regions []string
 	compute computeAPI
+	storage storageAPI
 
 	// identity and via describe the credentials in use, for Target.
 	identity string
@@ -51,19 +61,24 @@ func New(ctx context.Context, account config.GCPAccount) (*Provider, error) {
 			errors.New("no project: set project in clouds.gcp, or GOOGLE_CLOUD_PROJECT, or 'gcloud config set project'"))
 	}
 
-	svc, err := compute.NewService(ctx, option.WithTokenSource(creds.tokens), option.WithUserAgent("tagctl"))
+	opts := []option.ClientOption{option.WithTokenSource(creds.tokens), option.WithUserAgent("tagctl")}
+	computeSvc, err := compute.NewService(ctx, opts...)
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "create_compute_client", project, err)
 	}
-	p := NewWithClients(project, account.Regions, restCompute{svc: svc})
+	storageSvc, err := storage.NewService(ctx, opts...)
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "create_storage_client", project, err)
+	}
+	p := NewWithClients(project, account.Regions, restCompute{svc: computeSvc}, restStorage{svc: storageSvc})
 	p.identity, p.via = creds.identity, creds.via
 	log.Info("GCP: Connected to project %s as %s (%s)", project, creds.identity, creds.via)
 	return p, nil
 }
 
 // NewWithClients builds a provider over the given API clients, for tests.
-func NewWithClients(project string, regions []string, computeClient computeAPI) *Provider {
-	return &Provider{project: project, regions: regions, compute: computeClient}
+func NewWithClients(project string, regions []string, computeClient computeAPI, storageClient storageAPI) *Provider {
+	return &Provider{project: project, regions: regions, compute: computeClient, storage: storageClient}
 }
 
 // Name returns "gcp".
@@ -84,66 +99,100 @@ func (p *Provider) Target() provider.Target {
 	}
 }
 
-// ListResources lists the labelled resource types of the project. Zones the
-// API could not read make the result partial.
+// ListResources lists the labelled resource types of the project. A type or
+// location that cannot be read makes the result partial; the others are
+// still returned.
 func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) {
 	var resources []types.Resource
-	unreachable, err := p.compute.ListInstances(ctx, p.project, func(inst instance) {
-		if p.inScope(inst.Zone) {
-			resources = append(resources, p.instanceResource(inst))
+	var errs []error
+	for _, resourceType := range slices.Sorted(maps.Keys(computeKinds)) {
+		unreachable, err := p.compute.List(ctx, p.project, computeKinds[resourceType], func(l labeled) {
+			if p.inScope(l.Ref.region()) {
+				resources = append(resources, p.computeResource(resourceType, l))
+			}
+		})
+		switch {
+		case err != nil:
+			errs = append(errs, provider.NewProviderError(providerName, "list_"+computeKinds[resourceType], p.project, err))
+		case len(unreachable) > 0:
+			slices.Sort(unreachable)
+			errs = append(errs, provider.NewProviderError(providerName, "list_"+computeKinds[resourceType], p.project,
+				fmt.Errorf("locations not read: %s", strings.Join(unreachable, ", "))))
+		}
+	}
+
+	err := p.storage.ListBuckets(ctx, p.project, func(b bucket) {
+		if p.inScope(b.Location) {
+			resources = append(resources, p.bucketResource(b))
 		}
 	})
 	if err != nil {
-		return resources, provider.NewProviderError(providerName, "list_instances", p.project, err)
-	}
-	if len(unreachable) > 0 {
-		slices.Sort(unreachable)
-		return resources, provider.NewProviderError(providerName, "list_instances", p.project,
-			fmt.Errorf("zones not read: %s", strings.Join(unreachable, ", ")))
+		errs = append(errs, provider.NewProviderError(providerName, "list_buckets", p.project, err))
 	}
 	log.Debug("GCP: %d resource(s) in project %s", len(resources), p.project)
-	return resources, nil
+	return resources, errors.Join(errs...)
 }
 
-// inScope reports whether a zone is in one of the configured regions.
-func (p *Provider) inScope(zone string) bool {
-	return len(p.regions) == 0 || slices.Contains(p.regions, zoneRegion(zone))
+// inScope reports whether a region is one of the configured regions. A
+// multi-region or dual-region bucket location (eu, nam4) matches none.
+func (p *Provider) inScope(region string) bool {
+	return len(p.regions) == 0 || slices.Contains(p.regions, region)
 }
 
-func (p *Provider) instanceResource(inst instance) types.Resource {
+func (p *Provider) computeResource(resourceType string, l labeled) types.Resource {
+	return p.resource(resourceType, l.Ref.String(), l.Ref.Name, l.Ref.Location, l.Labels, l.Created)
+}
+
+func (p *Provider) bucketResource(b bucket) types.Resource {
+	return p.resource(ResourceTypeBucket, bucketID(b.Name), b.Name, b.Location, b.Labels, b.Created)
+}
+
+func (p *Provider) resource(resourceType, id, name, location string, labels map[string]string, created string) types.Resource {
 	r := types.Resource{
-		ID:       instanceID(inst.Zone, inst.Name),
-		Name:     inst.Name,
-		Type:     ResourceTypeInstance,
-		Region:   inst.Zone,
+		ID:       id,
+		Name:     name,
+		Type:     resourceType,
+		Region:   location,
 		Account:  p.project,
 		Provider: providerName,
-		Tags:     maps.Clone(inst.Labels),
+		Tags:     maps.Clone(labels),
 	}
 	if r.Tags == nil {
 		r.Tags = map[string]string{}
 	}
-	if created, err := time.Parse(time.RFC3339, inst.Created); err == nil {
-		r.CreatedAt = &created
+	if t, err := time.Parse(time.RFC3339, created); err == nil {
+		r.CreatedAt = &t
 	}
 	return r
 }
 
-// instanceID is the resource id of an instance: zones/<zone>/instances/<name>.
-func instanceID(zone, name string) string { return "zones/" + zone + "/instances/" + name }
+// bucketID is the resource id of a bucket: buckets/<name>.
+func bucketID(name string) string { return "buckets/" + name }
 
-// parseInstanceID splits an instanceID.
-func parseInstanceID(id string) (zone, name string, err error) {
-	parts := strings.Split(id, "/")
-	if len(parts) != 4 || parts[0] != "zones" || parts[2] != "instances" || parts[1] == "" || parts[3] == "" {
-		return "", "", fmt.Errorf("invalid instance id %q, want zones/<zone>/instances/<name>", id)
+// parseBucketID splits a bucketID.
+func parseBucketID(id string) (string, error) {
+	name, ok := strings.CutPrefix(id, "buckets/")
+	if !ok || name == "" || strings.Contains(name, "/") {
+		return "", fmt.Errorf("invalid bucket id %q, want buckets/<name>", id)
 	}
-	return parts[1], parts[3], nil
+	return name, nil
+}
+
+// resourceTypeOf infers the type from an id, for ApplyTags.
+func resourceTypeOf(id string) string {
+	switch {
+	case strings.HasPrefix(id, "buckets/"):
+		return ResourceTypeBucket
+	case strings.Contains(id, "/"+kindDisks+"/"):
+		return ResourceTypeDisk
+	default:
+		return ResourceTypeInstance
+	}
 }
 
 // ApplyTags sets labels on the resource with that id.
 func (p *Provider) ApplyTags(ctx context.Context, resourceID string, tags map[string]string) error {
-	return p.TagResource(ctx, types.Resource{ID: resourceID, Type: ResourceTypeInstance}, tags)
+	return p.TagResource(ctx, types.Resource{ID: resourceID, Type: resourceTypeOf(resourceID)}, tags)
 }
 
 // TagResource sets labels on a resource, keeping the others.
@@ -159,31 +208,72 @@ func (p *Provider) RemoveTags(ctx context.Context, r types.Resource, keys []stri
 	return p.updateLabels(ctx, r, nil, keys)
 }
 
-// updateLabels reads the current labels and their fingerprint, merges the
-// change and writes the result. GCP replaces the whole label map and rejects
-// a stale fingerprint, so a concurrent edit fails instead of being lost.
+// updateLabels reads the current labels with their fingerprint or
+// metageneration, merges the change, validates the result and writes it. A
+// concurrent edit makes the write fail instead of being lost.
 func (p *Provider) updateLabels(ctx context.Context, r types.Resource, set map[string]string, remove []string) error {
-	if r.Type != ResourceTypeInstance {
-		return provider.NewProviderError(providerName, "set_labels", r.ID,
-			fmt.Errorf("resource type %q cannot be labelled by tagctl", r.Type))
+	var err error
+	switch {
+	case r.Type == ResourceTypeBucket:
+		err = p.updateBucketLabels(ctx, r.ID, set, remove)
+	case computeKinds[r.Type] != "":
+		err = p.updateComputeLabels(ctx, r.ID, computeKinds[r.Type], set, remove)
+	default:
+		err = fmt.Errorf("resource type %q cannot be labelled by tagctl", r.Type)
 	}
-	zone, name, err := parseInstanceID(r.ID)
 	if err != nil {
 		return provider.NewProviderError(providerName, "set_labels", r.ID, err)
 	}
-	current, err := p.compute.GetInstance(ctx, p.project, zone, name)
+	return nil
+}
+
+func (p *Provider) updateComputeLabels(ctx context.Context, id, kind string, set map[string]string, remove []string) error {
+	ref, err := parseComputeRef(id, kind)
 	if err != nil {
-		return provider.NewProviderError(providerName, "get_instance", r.ID, err)
+		return err
+	}
+	current, err := p.compute.Get(ctx, p.project, ref)
+	if err != nil {
+		return err
 	}
 	merged := mergeLabels(current.Labels, set, remove)
 	if err = validateLabels(merged); err != nil {
-		return provider.NewProviderError(providerName, "set_labels", r.ID, err)
+		return err
 	}
 	if maps.Equal(merged, current.Labels) {
 		return nil
 	}
-	if err = p.compute.SetInstanceLabels(ctx, p.project, zone, name, merged, current.Fingerprint); err != nil {
-		return provider.NewProviderError(providerName, "set_labels", r.ID, err)
+	return p.compute.SetLabels(ctx, p.project, ref, merged, current.Fingerprint)
+}
+
+func (p *Provider) updateBucketLabels(ctx context.Context, id string, set map[string]string, remove []string) error {
+	name, err := parseBucketID(id)
+	if err != nil {
+		return err
 	}
-	return nil
+	current, err := p.storage.GetBucket(ctx, name)
+	if err != nil {
+		return err
+	}
+	merged := mergeLabels(current.Labels, set, remove)
+	if err = validateLabels(merged); err != nil {
+		return err
+	}
+	if maps.Equal(merged, current.Labels) {
+		return nil
+	}
+	// Send only what changes, and delete only the keys the bucket has.
+	changed := map[string]string{}
+	for k, v := range set {
+		if old, ok := current.Labels[k]; !ok || old != v {
+			changed[k] = v
+		}
+	}
+	var gone []string
+	for _, k := range remove {
+		if _, ok := current.Labels[k]; ok {
+			gone = append(gone, k)
+		}
+	}
+	return p.storage.PatchBucketLabels(ctx, name, changed, gone, current.Metageneration)
 }

@@ -13,3 +13,5 @@ description: Lists Google Cloud resources and their labels for tagctl.
 stage: GA
 includedPermissions:
 - compute.instances.list
+- compute.disks.list
+- storage.buckets.list
