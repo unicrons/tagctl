@@ -3,7 +3,7 @@ module github.com/unicrons/tagctl
 go 1.26.11
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.47.0
+	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.4
 	github.com/aws/aws-sdk-go-v2/credentials v1.20.4
 	github.com/aws/aws-sdk-go-v2/service/accessanalyzer v1.56.0
@@ -67,6 +67,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/mq v1.44.0
 	github.com/aws/aws-sdk-go-v2/service/networkfirewall v1.72.0
 	github.com/aws/aws-sdk-go-v2/service/opensearch v1.80.0
+	github.com/aws/aws-sdk-go-v2/service/organizations v1.64.0
 	github.com/aws/aws-sdk-go-v2/service/rds v1.129.0
 	github.com/aws/aws-sdk-go-v2/service/redshift v1.71.0
 	github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi v1.41.0
@@ -91,7 +92,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/wafv2 v1.83.0
 	github.com/aws/aws-sdk-go-v2/service/wellarchitected v1.49.0
 	github.com/aws/aws-sdk-go-v2/service/workspaces v1.80.0
-	github.com/aws/smithy-go v1.28.1
+	github.com/aws/smithy-go v1.28.11
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.0.10
 	github.com/spf13/viper v1.21.0
@@ -105,8 +106,8 @@ require (
 require (
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.20 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.0 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.3 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.3 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.3 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.19 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.3 // indirect

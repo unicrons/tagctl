@@ -488,3 +488,63 @@ func TestLoad_AssumeRoleFields(t *testing.T) {
 		t.Errorf("account = %+v", acc)
 	}
 }
+
+func TestValidate_AWSOrganization(t *testing.T) {
+	cases := []struct {
+		name    string
+		org     AWSOrganization
+		wantErr string
+	}{
+		{"minimal", AWSOrganization{RoleName: "TagctlScan"}, ""},
+		{"every field", AWSOrganization{
+			Profile: "management", RoleName: "TagctlScan", ExternalID: "x", SessionDuration: 900, RoleSessionName: "audit",
+			Accounts: []string{"111111111111"}, ExcludeAccounts: []string{"222222222222"}, ExcludeOUs: []string{"ou-ab12-34cd56ef"},
+			Regions: []string{"eu-west-1", "us-east-1"}, ExcludeRegions: []string{"ap-east-1"}, RetriesMaxAttempts: 10,
+		}, ""},
+		{"no role name", AWSOrganization{Profile: "m"}, "role_name is required"},
+		{"role ARN instead of name", AWSOrganization{RoleName: "arn:aws:iam::1:role/X"}, "invalid role_name"},
+		{"bad account id", AWSOrganization{RoleName: "R", Accounts: []string{"1234"}}, "invalid accounts entry"},
+		{"bad excluded account", AWSOrganization{RoleName: "R", ExcludeAccounts: []string{"abc"}}, "invalid exclude_accounts entry"},
+		{"bad OU", AWSOrganization{RoleName: "R", ExcludeOUs: []string{"r-abcd"}}, "invalid exclude_ous entry"},
+		{"session too short", AWSOrganization{RoleName: "R", SessionDuration: 60}, "aws_organization: session_duration must be between"},
+		{"bad region", AWSOrganization{RoleName: "R", Regions: []string{"eu-west1"}}, `aws_organization: invalid region "eu-west1"`},
+		{"negative retries", AWSOrganization{RoleName: "R", RetriesMaxAttempts: -2}, "retries_max_attempts"},
+		{"unknown field", AWSOrganization{RoleName: "R", Unknown: map[string]any{"role": "x"}}, `unknown field "role"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			org := tc.org
+			cfg := Config{Clouds: CloudsConfig{AWSOrganization: &org}}
+			err := cfg.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate() = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Validate() = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestAWSOrganization_Account(t *testing.T) {
+	org := AWSOrganization{Profile: "m", RoleName: "TagctlScan", ExternalID: "x", Regions: []string{"eu-west-1"}, RetriesMaxAttempts: 9}
+	got := org.Account("aws-us-gov", "123456789012")
+	if got.RoleARN != "arn:aws-us-gov:iam::123456789012:role/TagctlScan" || got.Profile != "m" || got.ExternalID != "x" ||
+		got.Regions[0] != "eu-west-1" || got.RetriesMaxAttempts != 9 {
+		t.Errorf("Account() = %+v", got)
+	}
+}
+
+func TestLoad_AWSOrganization(t *testing.T) {
+	path := writeConfig(t, "clouds:\n  aws_organization:\n    profile: management\n    role_name: TagctlScan\n    exclude_ous: [ou-ab12-34cd56ef]\n")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Clouds.AWSOrganization == nil || cfg.Clouds.AWSOrganization.RoleName != "TagctlScan" || cfg.Clouds.AWSOrganization.ExcludeOUs[0] != "ou-ab12-34cd56ef" {
+		t.Errorf("organization = %+v", cfg.Clouds.AWSOrganization)
+	}
+}

@@ -68,6 +68,7 @@ func restrictToProvider(cfg *config.Config, providerName string, applyFlags func
 		cfg.Clouds.Kubernetes = nil
 	case providerKubernetes:
 		cfg.Clouds.AWS = nil
+		cfg.Clouds.AWSOrganization = nil
 	}
 	if err := applyFlags(); err != nil {
 		return err
@@ -75,7 +76,7 @@ func restrictToProvider(cfg *config.Config, providerName string, applyFlags func
 
 	switch providerName {
 	case providerAWS:
-		if len(cfg.Clouds.AWS) == 0 {
+		if len(cfg.Clouds.AWS) == 0 && cfg.Clouds.AWSOrganization == nil {
 			cfg.Clouds.AWS = []config.AWSAccount{{}}
 		}
 	case providerKubernetes:

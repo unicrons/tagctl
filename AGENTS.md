@@ -50,6 +50,7 @@ internal/
 │   ├── kubernetes_flags.go # --kubeconfig/--context/--namespace on scan/apply
 │   ├── provider_commands.go # scan aws|k8s, apply aws|k8s subcommands
 │   ├── auth_cmd.go       # auth whoami / auth check (permission self-check)
+│   ├── organization.go   # aws_organization expansion, --org-role flags
 │   └── providers.go      # Provider initialization
 ├── config/config.go      # YAML config parsing and validation
 ├── demo/                 # Example data: scan.go (scan --mock, demo mode),
@@ -182,6 +183,18 @@ resource list, at most 50 per call; an `AccessDenied` on the simulation is
 (`internal/provider/k8s/access.go`) asks one `SelfSubjectAccessReview` per type
 and namespace; `apiResources` must cover `config.KubernetesResourceTypes`.
 Exit: 2 unreachable, 1 denied (`gateFailed`), 0 otherwise.
+
+## AWS Organization
+
+`clouds.aws_organization` (or `--org-role`) expands into one `AWSAccount` per
+active member account at provider init (`internal/cli/organization.go`):
+`aws.OrganizationAccounts` lists and filters them (`organizationAccounts`
+seam), `connectMembers` connects at most 8 at once, and a member that fails
+becomes an `unreachableAccount`, whose `ListResources` error makes the scan
+partial instead of aborting it. `apply` calls `limitOrganizationToPlan` so
+only the plan's accounts are connected. The engine lists at most
+`engine.MaxConcurrentProviders` providers at once. `ListAccounts` and
+`ListChildren` run with the base credentials and are in `baseIdentityCalls`.
 
 ## Global Flags
 

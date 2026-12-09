@@ -87,10 +87,12 @@ Examples:
 // scanAWSCmd scans the AWS accounts only.
 var scanAWSCmd = newProviderCommand(providerAWS, "aws", nil, "Scan AWS accounts only", `  tagctl scan aws
   tagctl scan aws -p production --region eu-west-1
-  tagctl scan aws --role arn:aws:iam::123456789012:role/TagctlScan --external-id 1234`,
+  tagctl scan aws --role arn:aws:iam::123456789012:role/TagctlScan --external-id 1234
+  tagctl scan aws --org-role TagctlScan -p management --exclude-ou ou-ab12-34cd56ef`,
 	runScan, addScanFlags, func(cmd *cobra.Command) {
 		addRegionFlags(cmd)
 		addAWSAuthFlags(cmd)
+		addOrganizationFlags(cmd)
 	})
 
 // scanKubernetesCmd scans the Kubernetes clusters only.

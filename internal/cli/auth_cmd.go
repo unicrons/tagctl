@@ -72,6 +72,7 @@ func init() {
 	authCheckCmd.Flags().Bool("apply", false, "also check the permissions apply needs")
 	for _, cmd := range []*cobra.Command{authCheckCmd, authWhoamiCmd} {
 		addAWSAuthFlags(cmd)
+		addOrganizationFlags(cmd)
 		addKubernetesFlags(cmd)
 	}
 	authCmd.AddCommand(authCheckCmd, authWhoamiCmd)
@@ -80,6 +81,7 @@ func init() {
 // connection is one configured account or cluster and what connecting to it gave.
 type connection struct {
 	label    string
+	account  string
 	provider provider.Provider
 	err      error
 }
@@ -92,6 +94,11 @@ func connectEach(ctx context.Context, cfg *config.Config) []connection {
 		p, err := newAWSProvider(ctx, account)
 		conns = append(conns, connection{label: awsLabel(account), provider: p, err: err})
 	}
+	members, err := organizationMembers(ctx, cfg, nil)
+	if err != nil {
+		conns = append(conns, connection{label: providerAWS + " organization", err: err})
+	}
+	conns = append(conns, connectMembers(ctx, members)...)
 	for _, cluster := range cfg.Clouds.Kubernetes {
 		p, err := newKubernetesProvider(ctx, cluster)
 		conns = append(conns, connection{label: providerKubernetes + " " + cluster.Name, provider: p, err: err})
@@ -140,7 +147,7 @@ func prepareAuth(cmd *cobra.Command) (context.Context, context.CancelFunc, []con
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
-	if !hasConfiguredProviders(cfg) {
+	if cfg.Clouds.AWSOrganization == nil && !hasConfiguredProviders(cfg) {
 		return nil, nil, nil, "", errors.New("no AWS account or Kubernetes cluster is configured; add one to tagctl.yaml or pass --profile or --context")
 	}
 	ctx, stop := signalContext()

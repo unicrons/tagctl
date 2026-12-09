@@ -1108,19 +1108,62 @@ aws cloudformation deploy \
 
 ### Using AWS Organizations
 
+tagctl can discover the accounts itself. With credentials of the management
+account (or of a delegated administrator for Organizations), it lists the
+active member accounts with `organizations:ListAccounts` and assumes the same
+role in each:
+
+```bash
+tagctl scan aws --org-role TagctlScan -p management
+tagctl scan aws --org-role TagctlScan -p management --exclude-ou ou-ab12-34cd56ef
+tagctl scan aws --org-role TagctlScan -p management --account 111111111111,222222222222
+```
+
+Or once, in `tagctl.yaml`:
+
+```yaml
+clouds:
+  aws_organization:
+    profile: management            # base credentials; omit for the SDK chain
+    role_name: TagctlScan          # assumed in every member account
+    external_id: my-external-id    # optional, as on an account
+    exclude_ous: [ou-ab12-34cd56ef]
+    exclude_accounts: ["999999999999"]
+    regions: [us-east-1, eu-west-1]
+```
+
+- **Which accounts:** every `ACTIVE` member account; suspended and closing
+  accounts are skipped. `accounts` / `--account` keeps only some,
+  `exclude_accounts` / `--exclude-account` and `exclude_ous` / `--exclude-ou`
+  (nested OUs included, read with `organizations:ListChildren`) leave some out.
+  An account `clouds.aws` already names through `role_arn` keeps that entry.
+- **The role:** `arn:<partition>:iam::<account>:role/<role_name>`, assumed with
+  the base credentials. `external_id`, `session_duration`,
+  `role_session_name` and `mfa_serial` refine it as on an account; `--role` and
+  `--mfa` are rejected, since they name one account.
+- **An account without the role** does not stop the scan: it is listed in the
+  targets table as `unreachable`, the scan is partial (exit 2, or 0 with
+  `--allow-partial`) and its error names the account.
+- **Concurrency:** at most 8 accounts are connected and 4 scanned at once, so
+  a large organization does not multiply the request rate.
+- **apply** only connects to the accounts the plan writes to.
+- **Check first:** `tagctl auth check --org-role TagctlScan -p management`
+  reports every member account, its identity and its permissions.
+
+Deploy the role in every member account with a service-managed StackSet of
+`tagctl-scan-role.yaml` (and `tagctl-apply-role.yaml` for apply), with the
+management account as `TrustedPrincipalArn` and your organization id as
+`OrgId`. The management account itself is a member too: deploy the role there
+as well, or leave it out with `--exclude-account`.
+
+Without listing access, name the accounts yourself:
+
 ```yaml
 clouds:
   aws:
-    # Production account
     - profile: org-production
       regions: [us-east-1, eu-west-1]
-
-    # Staging account
     - profile: org-staging
-      regions: [us-east-1]
-
-    # Development account
-    - profile: org-development
       regions: [us-east-1]
 ```
 
