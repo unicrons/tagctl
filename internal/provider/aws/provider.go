@@ -57,6 +57,10 @@ type Provider struct {
 	cfg       aws.Config
 	account   cfgpkg.AWSAccount
 	accountID string
+	// callerARN is the identity STS returned; via where its credentials came from.
+	callerARN string
+	via       string
+
 	// partition comes from the caller identity; empty means partitionAWS.
 	partition string
 	regions   []string
@@ -107,6 +111,15 @@ func New(ctx context.Context, account cfgpkg.AWSAccount) (*Provider, error) {
 	cfg.Region = initialRegion(cfg.Region, account.Regions)
 	log.Debug("AWS: Config loaded, default region=%s", cfg.Region)
 
+	// The source of the base credentials, before any role tagctl assumes,
+	// says where they came from. A failure here surfaces in the STS call below.
+	via := credentialVia(account, "")
+	if cfg.Credentials == nil {
+		log.Debug("AWS: No credential provider resolved")
+	} else if base, credErr := cfg.Credentials.Retrieve(ctx); credErr == nil {
+		via = credentialVia(account, base.Source)
+	}
+
 	if account.RoleARN != "" {
 		cfg = assumeRole(cfg, account)
 	}
@@ -152,6 +165,8 @@ func New(ctx context.Context, account cfgpkg.AWSAccount) (*Provider, error) {
 		cfg:       cfg,
 		account:   account,
 		accountID: aws.ToString(identity.Account),
+		callerARN: aws.ToString(identity.Arn),
+		via:       via,
 		partition: partition,
 		regions:   regions,
 		clients:   make(map[string]any),

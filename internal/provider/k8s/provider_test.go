@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"github.com/unicrons/tagctl/internal/config"
+	"github.com/unicrons/tagctl/internal/provider"
 )
 
 func fakeMetadata(t *testing.T, objects ...runtime.Object) *metadatafake.FakeMetadataClient {
@@ -588,21 +590,22 @@ func TestRestConfig(t *testing.T) {
 	t.Setenv("KUBECONFIG", fromEnv)
 
 	tests := []struct {
-		name     string
-		cluster  config.KubernetesCluster
-		wantHost string
-		wantErr  string
+		name       string
+		cluster    config.KubernetesCluster
+		wantHost   string
+		wantOrigin origin
+		wantErr    string
 	}{
-		{"explicit file uses its current context", config.KubernetesCluster{Kubeconfig: explicit}, "https://dev.example.com", ""},
-		{"context selects the cluster", config.KubernetesCluster{Kubeconfig: explicit, Context: "prod"}, "https://prod.example.com", ""},
-		{"no kubeconfig falls back to KUBECONFIG", config.KubernetesCluster{Context: "prod"}, "https://prod.example.com", ""},
-		{"unknown context", config.KubernetesCluster{Kubeconfig: explicit, Context: "nope"}, "", `context "nope" does not exist`},
-		{"missing file", config.KubernetesCluster{Kubeconfig: filepath.Join(t.TempDir(), "absent")}, "", "load_kubeconfig failed"},
+		{"explicit file uses its current context", config.KubernetesCluster{Kubeconfig: explicit}, "https://dev.example.com", origin{context: "dev", source: explicit}, ""},
+		{"context selects the cluster", config.KubernetesCluster{Kubeconfig: explicit, Context: "prod"}, "https://prod.example.com", origin{context: "prod", source: explicit}, ""},
+		{"no kubeconfig falls back to KUBECONFIG", config.KubernetesCluster{Context: "prod"}, "https://prod.example.com", origin{context: "prod", source: "$KUBECONFIG"}, ""},
+		{"unknown context", config.KubernetesCluster{Kubeconfig: explicit, Context: "nope"}, "", origin{}, `context "nope" does not exist`},
+		{"missing file", config.KubernetesCluster{Kubeconfig: filepath.Join(t.TempDir(), "absent")}, "", origin{}, "load_kubeconfig failed"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := restConfig(tt.cluster)
+			cfg, got, err := restConfig(tt.cluster)
 
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
@@ -616,15 +619,66 @@ func TestRestConfig(t *testing.T) {
 			if cfg.Host != tt.wantHost {
 				t.Errorf("Host = %q, want %q", cfg.Host, tt.wantHost)
 			}
+			if got != tt.wantOrigin {
+				t.Errorf("origin = %+v, want %+v", got, tt.wantOrigin)
+			}
 		})
 	}
+}
+
+func TestKubeconfigSource(t *testing.T) {
+	tests := []struct {
+		configured, env, want string
+	}{
+		{"~/clusters/prod.yaml", "/env/config", "~/clusters/prod.yaml"},
+		{"", "/env/config", "$KUBECONFIG"},
+		{"", "", "~/.kube/config"},
+	}
+	for _, tt := range tests {
+		if got := kubeconfigSource(tt.configured, tt.env); got != tt.want {
+			t.Errorf("kubeconfigSource(%q, %q) = %q, want %q", tt.configured, tt.env, got, tt.want)
+		}
+	}
+}
+
+func TestTarget(t *testing.T) {
+	t.Run("resolved by New", func(t *testing.T) {
+		path := writeKubeconfig(t)
+		p, err := New(context.Background(), config.KubernetesCluster{Name: "prod", Kubeconfig: path, Namespaces: []string{"app", "backend"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := provider.Target{
+			Provider: providerName, Account: "prod", Identity: "context dev", Via: path,
+			Scope: []string{"app", "backend"}, ScopeKind: provider.ScopeNamespaces,
+		}
+		if got := p.Target(); !reflect.DeepEqual(got, want) {
+			t.Errorf("Target() = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("built from clients", func(t *testing.T) {
+		t.Setenv("KUBECONFIG", "")
+		p := NewWithClients(fake.NewClientset(), nil, config.KubernetesCluster{Name: "staging", Context: "stg"})
+		got := p.Target()
+		if got.Identity != "context stg" || got.Via != "~/.kube/config" || len(got.Scope) != 0 {
+			t.Errorf("Target() = %+v, want the configured context, the default kubeconfig and every namespace", got)
+		}
+	})
+
+	t.Run("no context is the service account", func(t *testing.T) {
+		p := NewWithClients(fake.NewClientset(), nil, config.KubernetesCluster{Name: "here", Kubeconfig: "in-cluster"})
+		if got := p.Target(); got.Identity != "service account" || got.Via != "in-cluster" {
+			t.Errorf("Target() = %+v", got)
+		}
+	})
 }
 
 func TestRestConfig_InClusterOutsideAClusterFails(t *testing.T) {
 	t.Setenv("KUBERNETES_SERVICE_HOST", "")
 	t.Setenv("KUBERNETES_SERVICE_PORT", "")
 
-	_, err := restConfig(config.KubernetesCluster{Kubeconfig: "in-cluster"})
+	_, _, err := restConfig(config.KubernetesCluster{Kubeconfig: "in-cluster"})
 
 	if err == nil || !strings.Contains(err.Error(), "in_cluster_config failed") {
 		t.Fatalf("restConfig() error = %v, want the in-cluster failure", err)

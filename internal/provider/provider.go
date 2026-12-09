@@ -33,6 +33,37 @@ type TagRemover interface {
 	RemoveTags(ctx context.Context, resource types.Resource, keys []string) error
 }
 
+// Scope kinds a Target describes.
+const (
+	ScopeRegions    = "regions"
+	ScopeNamespaces = "namespaces"
+)
+
+// Target says who a provider acts as and what it covers, so the CLI can show
+// it before anything is read or written. It never holds a secret.
+type Target struct {
+	// Provider is the provider name, as Provider.Name returns it.
+	Provider string
+	// Account is the account the provider's resources carry: the AWS account
+	// id or the Kubernetes cluster name.
+	Account string
+	// Identity is the short form of the caller: assumed-role/<role>,
+	// user/<name> or, for Kubernetes, context <name>.
+	Identity string
+	// Via says where the credentials came from, such as "profile prod",
+	// "env" or "instance role", with "+ mfa" or "+ external id" appended.
+	Via string
+	// Scope lists the regions or namespaces covered; empty means all of them.
+	Scope []string
+	// ScopeKind is ScopeRegions or ScopeNamespaces.
+	ScopeKind string
+}
+
+// Describer is implemented by providers that can describe their Target.
+type Describer interface {
+	Target() Target
+}
+
 // Error types for provider operations.
 type ProviderError struct {
 	Provider   string
