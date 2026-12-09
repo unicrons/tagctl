@@ -39,10 +39,14 @@ func newProviderCommand(providerName, use string, aliases []string, short, examp
 }
 
 func defaultEntryNote(providerName string) string {
-	if providerName == providerAWS {
+	switch providerName {
+	case providerAWS:
 		return "Without an AWS account in the file, the SDK default chain\n(AWS_PROFILE, exported keys, SSO, instance role) identifies one."
+	case providerGCP:
+		return "Without a project in the file, Application Default Credentials\nand their project (or GOOGLE_CLOUD_PROJECT) are used."
+	default:
+		return "Without a cluster in the file, the kubeconfig's current context\nis used."
 	}
-	return "Without a cluster in the file, the kubeconfig's current context\nis used."
 }
 
 // deprecateProviderFlags hides the provider flags of a bare command, kept for
@@ -66,9 +70,15 @@ func restrictToProvider(cfg *config.Config, providerName string, applyFlags func
 	switch providerName {
 	case providerAWS:
 		cfg.Clouds.Kubernetes = nil
+		cfg.Clouds.GCP = nil
+	case providerGCP:
+		cfg.Clouds.AWS = nil
+		cfg.Clouds.AWSOrganization = nil
+		cfg.Clouds.Kubernetes = nil
 	case providerKubernetes:
 		cfg.Clouds.AWS = nil
 		cfg.Clouds.AWSOrganization = nil
+		cfg.Clouds.GCP = nil
 	}
 	if err := applyFlags(); err != nil {
 		return err
@@ -78,6 +88,10 @@ func restrictToProvider(cfg *config.Config, providerName string, applyFlags func
 	case providerAWS:
 		if len(cfg.Clouds.AWS) == 0 && cfg.Clouds.AWSOrganization == nil {
 			cfg.Clouds.AWS = []config.AWSAccount{{}}
+		}
+	case providerGCP:
+		if len(cfg.Clouds.GCP) == 0 {
+			cfg.Clouds.GCP = []config.GCPAccount{{}}
 		}
 	case providerKubernetes:
 		if len(cfg.Clouds.Kubernetes) == 0 {

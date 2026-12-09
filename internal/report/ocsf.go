@@ -343,6 +343,8 @@ func ocsfCloud(r types.Resource) OCSFCloud {
 	switch r.Provider {
 	case "aws":
 		cloud.Provider = "AWS"
+	case "gcp":
+		cloud.Provider = "GCP"
 	case "kubernetes":
 		cloud.Provider = "Kubernetes"
 	}

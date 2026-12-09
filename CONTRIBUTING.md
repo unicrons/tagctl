@@ -5,7 +5,8 @@ Thank you for your interest in contributing to tagctl! This guide will help you 
 ## Provider Status
 
 AWS (106 resource types) and Kubernetes (six resource types, labels as tags)
-are supported; GCP and Azure are not started. The status table is in
+are supported; GCP has started (Compute Engine instances) and Azure is not
+started. The status table is in
 [docs/development.mdx](docs/development.mdx).
 
 ## Code of Conduct
@@ -264,7 +265,7 @@ func init() {
 
 We're looking for contributors to help with:
 - **Kubernetes** - more resource types (StatefulSets, DaemonSets, Jobs)
-- **GCP** - Compute Engine, Cloud Storage, GKE
+- **GCP** - Cloud Storage, disks, GKE (Compute Engine instances are done)
 - **Azure** - VMs, Storage Accounts, AKS
 
 [docs/roadmap.mdx](docs/roadmap.mdx) says what is left for each.

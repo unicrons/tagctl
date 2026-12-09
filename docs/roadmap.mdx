@@ -107,8 +107,11 @@ The CLI runs AWS and Kubernetes today. The state of each provider is in the
   namespaces, config maps and secrets. What is left is more resource types
   (StatefulSets, DaemonSets, Jobs) and annotations as a second tag source for
   values labels cannot hold.
-- **GCP** and **Azure**: not started. `clouds.gcp` and `clouds.azure` are
-  reserved config keys. The evaluator, planner and report writers are
+- **GCP**: started. `scan`, `plan` and `apply` cover Compute Engine
+  instances with Application Default Credentials. What is left is more
+  resource types (Cloud Storage, disks), explicit authentication modes and
+  project discovery from a folder or organization.
+- **Azure**: not started. `clouds.azure` is a reserved config key. The evaluator, planner and report writers are
   cloud-agnostic, so a new provider implements `ListResources` and `ApplyTags`
   and inherits the rest.
 
