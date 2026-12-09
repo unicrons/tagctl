@@ -151,7 +151,7 @@ func TestApplyGCP_OrganizationConnectsToThePlanProjectsOnly(t *testing.T) {
 	dir := t.TempDir()
 	cfg := writeFixture(t, dir, "tagctl.yaml", "clouds:\n  gcp_organization:\n    organization_id: \"123\"\n"+demoPolicy)
 	plan := writePlan(t, dir, "plan.json", []types.TagChange{
-		{Resource: types.Resource{ID: "zones/z/instances/web-1", Type: "google_compute_instance", Provider: providerGCP, Account: "prod-web"}, Tag: "owner", Action: types.ActionAdd, NewValue: "web"},
+		{Resource: types.Resource{ID: "//compute.googleapis.com/projects/prod-web/zones/z/instances/web-1", Type: "google_compute_instance", Provider: providerGCP, Account: "prod-web"}, Tag: "owner", Action: types.ActionAdd, NewValue: "web"},
 	})
 
 	run := execute(t, "apply", "gcp", "--config", cfg, "--plan", plan, "--auto-approve")

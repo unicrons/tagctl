@@ -66,7 +66,7 @@ tagctl apply   # Fix it.           → tags written after a confirmation prompt
 | | |
 |---|---|
 | **Wide coverage** | 106 AWS resource types, the same services Prowler audits, from EC2 and S3 to GuardDuty, WAF, Bedrock and IAM roles. Every region unless you say otherwise. See [the full list](docs/providers/aws.mdx). |
-| **GCP** | Compute Engine instances and disks and Cloud Storage buckets, with labels as the tags. See [the provider page](docs/providers/gcp.mdx). |
+| **GCP** | 39 labelled resource types found with Cloud Asset Inventory, from Compute Engine and GKE to Cloud SQL, BigQuery and Pub/Sub, with labels as the tags. See [the provider page](docs/providers/gcp.mdx). |
 | **Kubernetes too** | Pods, deployments, stateful sets, daemon sets, jobs, cron jobs, services, namespaces and config maps, with labels as the tags. See [the provider page](docs/providers/kubernetes.mdx) for what label values cannot hold. |
 | **Fixes, not just findings** | Infer tags from resource names (`web-prod-api` → `environment: prod`), fill gaps with conditional defaults, preview with `plan`, write with `apply`. |
 | **CI native** | SARIF for GitHub code scanning, JUnit for any CI, compliance gates (`--fail-under`, `--fail-on-new`) that exit `1` on a policy failure and `2` on any other error, and `diff` to report what got worse since a baseline. |
