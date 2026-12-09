@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -41,7 +43,10 @@ Examples:
   tagctl diff --fail-on-regression
 
   # Machine-readable output
-  tagctl diff -o json`,
+  tagctl diff -o json
+
+  # One row per change, for a spreadsheet
+  tagctl diff -o csv > drift.csv`,
 	Args: cobra.MaximumNArgs(2),
 	RunE: runDiff,
 }
@@ -54,7 +59,7 @@ func init() {
 func runDiff(cmd *cobra.Command, args []string) error {
 	failOnRegression, _ := cmd.Flags().GetBool("fail-on-regression")
 
-	format, err := outputFormatFor(cmd, formatTable, formatJSON)
+	format, err := outputFormatFor(cmd, formatTable, formatJSON, formatCSV)
 	if err != nil {
 		return err
 	}
@@ -87,11 +92,16 @@ func runDiff(cmd *cobra.Command, args []string) error {
 
 	result := engine.Diff(baseline, current)
 
-	if format == formatJSON {
+	switch format {
+	case formatJSON:
 		if err := printJSON(result); err != nil {
 			return err
 		}
-	} else {
+	case formatCSV:
+		if err := writeDiffCSV(os.Stdout, result); err != nil {
+			return err
+		}
+	default:
 		printDiffTable(result, baselinePath, currentPath)
 	}
 
@@ -274,4 +284,54 @@ func signedPct(delta float64) string {
 	default:
 		return "no change"
 	}
+}
+
+// Values of the change column of the diff CSV.
+const (
+	changeRegressed       = "regressed"
+	changeResolved        = "resolved"
+	changeNewResource     = "new_resource"
+	changeRemovedResource = "removed_resource"
+)
+
+var diffCSVHeader = []string{"change", "resource_id", "resource_name", "resource_type", "provider", "account", "region", "tag", "reason", "value"}
+
+// writeDiffCSV writes one row per regression, resolved finding, new resource
+// and removed resource; the change column tells them apart. Resource rows
+// leave tag, reason and value empty. Cells come from the cloud account, so
+// they go through csvSafe like the scan CSV.
+func writeDiffCSV(w io.Writer, result *types.DiffResult) error {
+	cw := csv.NewWriter(w)
+	if err := cw.Write(diffCSVHeader); err != nil {
+		return err
+	}
+	write := func(change string, r types.Resource, tag, reason, value string) error {
+		row := []string{change, r.ID, r.Name, r.Type, r.Provider, r.Account, r.Region, tag, reason, value}
+		for i := range row {
+			row[i] = csvSafe(row[i])
+		}
+		return cw.Write(row)
+	}
+	for _, f := range result.Regressions {
+		if err := write(changeRegressed, f.Resource, f.Tag, string(f.Reason), f.Actual); err != nil {
+			return err
+		}
+	}
+	for _, f := range result.Resolved {
+		if err := write(changeResolved, f.Resource, f.Tag, string(f.Reason), f.Actual); err != nil {
+			return err
+		}
+	}
+	for _, r := range result.NewResources {
+		if err := write(changeNewResource, r, "", "", ""); err != nil {
+			return err
+		}
+	}
+	for _, r := range result.RemovedResources {
+		if err := write(changeRemovedResource, r, "", "", ""); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
 }
