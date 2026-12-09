@@ -400,7 +400,7 @@ func TestValidate_PolicyRulesAndIgnore(t *testing.T) {
 		{"inherit from any relation", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_ebs_*", Tags: []string{"owner"}}}}}, ""},
 		{"inherit without resource", Config{Rules: RulesConfig{Inherit: []InheritRule{{Tags: []string{"owner"}}}}}, "rules.inherit[0]: resource is required"},
 		{"inherit with malformed glob", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_[", Tags: []string{"owner"}}}}}, `rules.inherit[0]: resource: invalid glob "aws_["`},
-		{"inherit from unknown relation", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_instance", From: "asg", Tags: []string{"owner"}}}}}, `rules.inherit[0]: from: unknown relation "asg" (supported: attached_instance, source_volume, vpc)`},
+		{"inherit from unknown relation", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_instance", From: "asg", Tags: []string{"owner"}}}}}, `rules.inherit[0]: from: unknown relation "asg" (supported: attached_instance, source_volume, vpc, resource_group)`},
 		{"inherit without tags", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_ebs_volume"}}}}, "rules.inherit[0]: tags must name at least one tag"},
 		{"inherit with empty tag name", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_ebs_volume", Tags: []string{""}}}}}, "rules.inherit[0]: tags: empty tag name"},
 		{"forbidden key", Config{Policy: PolicyConfig{Forbidden: []ForbiddenTag{{Name: "Env"}}}}, ""},
