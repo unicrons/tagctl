@@ -10,7 +10,7 @@ icon: 'code'
 |----------|--------|---------|
 | **AWS** | Supported | 106 resource types, see [AWS provider](/providers/aws) |
 | **Kubernetes** | Supported | Pods, deployments, stateful sets, daemon sets, jobs, cron jobs, services, namespaces, config maps and (opt-in) secrets; labels are the tags, and annotations with `annotations: true` for values labels cannot hold (e-mail addresses). No other resource type is scanned. See [Kubernetes provider](/providers/kubernetes) |
-| **GCP** | Started | 39 resource types scanned with Cloud Asset Inventory; labels written on Compute Engine instances and disks and Cloud Storage buckets; labels are the tags; Application Default Credentials, key files and impersonation; organization and folder discovery; `auth check`. See [GCP provider](/providers/gcp) |
+| **GCP** | Started | 39 resource types scanned with Cloud Asset Inventory and labelled through each service's API; labels are the tags; Application Default Credentials, key files and impersonation; organization and folder discovery; `auth check`. See [GCP provider](/providers/gcp) |
 | **Azure** | Not started | `clouds.azure` is a reserved config key with no provider behind it |
 
 `tagctl validate` counts an `azure` entry as a configured cloud, but every
