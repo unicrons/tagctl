@@ -31,6 +31,11 @@ When discovery fails for part of the estate (a region or a service the role
 cannot list), the reports are still written and marked partial, then the scan
 fails. Pass --allow-partial to accept a partial scan with a warning.
 
+Before discovery, scan prints on stderr a table of the accounts and clusters
+it is about to read: the identity, where its credentials came from and the
+regions or namespaces in scope. It is printed on a terminal, or anywhere with
+--log-level info; --quiet leaves it out.
+
 Examples:
   # Scan all regions (default)
   tagctl scan
@@ -55,6 +60,9 @@ Examples:
   # Accept a scan where some regions or services could not be listed
   tagctl scan --allow-partial
 
+  # Leave out the table of accounts and clusters printed before discovery
+  tagctl scan --quiet
+
   # Write the reports somewhere else, or not at all
   tagctl scan --output-dir reports
   tagctl scan --no-files --sarif tagctl.sarif`,
@@ -71,6 +79,7 @@ func init() {
 	scanCmd.Flags().Bool(flagNoFiles, false, "write no JSON, CSV or HTML report files")
 	scanCmd.MarkFlagsMutuallyExclusive(flagOutputDir, flagNoFiles)
 	addAWSAuthFlags(scanCmd)
+	addQuietFlag(scanCmd)
 	addGateFlags(scanCmd)
 }
 
@@ -91,6 +100,7 @@ type scanOptions struct {
 	regions       []string
 	resourceTypes []string
 	outputDir     string
+	showTargets   bool
 }
 
 // readScanFlags parses and validates the scan flags.
@@ -101,6 +111,7 @@ func readScanFlags(cmd *cobra.Command) (scanOptions, error) {
 	opts.allowPartial, _ = cmd.Flags().GetBool("allow-partial")
 	opts.noFiles, _ = cmd.Flags().GetBool(flagNoFiles)
 	opts.regions, _ = cmd.Flags().GetStringSlice("region")
+	opts.showTargets = showTargets(cmd)
 
 	opts.resourceTypes, _ = cmd.Flags().GetStringArray(flagResourceType)
 	// pflag reads a lone "" back as no value at all.
@@ -151,7 +162,7 @@ func runScan(cmd *cobra.Command, args []string) error {
 		}
 		result = mockScan(opts)
 	} else {
-		result, discoveryErr = discoverResources(ctx, cfg, opts.regions, opts.resourceTypes)
+		result, discoveryErr = discoverResources(ctx, cfg, opts)
 		if result == nil {
 			return discoveryErr
 		}
@@ -199,17 +210,23 @@ func mockScan(opts scanOptions) *types.ScanResult {
 
 // discoverResources scans the configured providers. A partial scan returns
 // both the result and the discovery error; any other failure returns no result.
-// resourceTypes, when set, keeps only the resources whose type matches a glob.
-func discoverResources(ctx context.Context, cfg *config.Config, regions, resourceTypes []string) (*types.ScanResult, error) {
+// opts.resourceTypes, when set, keeps only the resources whose type matches a
+// glob; opts.showTargets prints the targets table before discovery starts.
+func discoverResources(ctx context.Context, cfg *config.Config, opts scanOptions) (*types.ScanResult, error) {
+	resourceTypes := opts.resourceTypes
 	spinner := NewSpinner("Initializing cloud providers...")
 	spinner.Start()
 
-	providers, err := scanProviders(ctx, cfg, regions)
+	providers, err := scanProviders(ctx, cfg, opts.regions)
 	if err != nil {
 		spinner.Fail("Failed to initialize providers")
 		return nil, err
 	}
 	spinner.Success(fmt.Sprintf("Initialized %d provider(s)", len(providers)))
+	if opts.showTargets {
+		fmt.Fprintln(os.Stderr)
+		printTargets(os.Stderr, scanRows(targetsOf(providers)))
+	}
 
 	scanner, err := engine.NewScanner(providers, cfg.Policy, cfg.Ignore)
 	if err != nil {

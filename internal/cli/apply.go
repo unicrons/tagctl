@@ -16,6 +16,7 @@ import (
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/demo"
 	"github.com/unicrons/tagctl/internal/engine"
+	"github.com/unicrons/tagctl/internal/provider"
 	"github.com/unicrons/tagctl/internal/types"
 )
 
@@ -30,7 +31,9 @@ adds the new key and keeps the old one.
 
 Before applying, it will:
   • Load the plan file and reject any change it cannot perform
-  • Show a summary of changes
+  • Connect to the configured providers
+  • Show a summary of changes and the accounts and clusters it writes to,
+    with the identity used and the number of changes for each
   • Ask for confirmation (unless --auto-approve is set), or about each
     resource with --interactive
 
@@ -67,6 +70,7 @@ func init() {
 	applyCmd.Flags().Bool("mock", false, "use mock applier for demonstration")
 	applyCmd.Flags().Bool(allowRemovalsFlag, false, "remove the tags the plan removes (skipped by default)")
 	addAWSAuthFlags(applyCmd)
+	addQuietFlag(applyCmd)
 }
 
 func runApply(cmd *cobra.Command, args []string) error {
@@ -119,44 +123,43 @@ func runApply(cmd *cobra.Command, args []string) error {
 	allowRemovals, _ := cmd.Flags().GetBool(allowRemovalsFlag)
 	plan, skippedRemovals := withoutRemovals(plan, allowRemovals)
 
-	printPlanSummary(planFile, plan)
-	printRemovalSummary(os.Stderr, planFile, plan, skippedRemovals)
 	if plan.IsEmpty() {
+		printPlanSummary(planFile, plan)
+		printRemovalSummary(os.Stderr, planFile, plan, skippedRemovals)
 		printSkippedRemovals(os.Stdout, skippedRemovals)
 		return nil
 	}
 
-	skipped := 0
-	switch {
-	case interactive:
-		plan, skipped, err = approveInteractively(ctx, plan)
-	case !autoApprove:
-		plan, err = approveWhole(ctx, plan)
-	}
+	cfg, err := loadConfigWithAuthFlags(cmd)
 	if err != nil {
-		return err
-	}
-	if plan.IsEmpty() {
-		return nil
-	}
-
-	fmt.Fprint(os.Stderr, "\nApplying changes...\n\n")
-
-	cfg, err := loadConfig()
-	if err != nil {
-		return fmt.Errorf("failed to load config: %w", err)
-	}
-	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
 		return err
 	}
 
 	// A mock apply is used when asked for, or when no provider is configured.
 	simulated := useMock || !hasConfiguredProviders(cfg)
 
-	applier, err := buildApplier(ctx, cfg, plan, simulated)
+	// The providers are connected before the prompt, so the operator confirms
+	// with the accounts and identities in front of them.
+	providers, err := applyProviders(ctx, cfg, simulated)
 	if err != nil {
 		return err
 	}
+
+	printPlanSummary(planFile, plan)
+	if !simulated && showTargets(cmd) {
+		fmt.Fprintln(os.Stderr)
+		printTargets(os.Stderr, applyRows(targetsOf(providers), plan))
+	}
+	printRemovalSummary(os.Stderr, planFile, plan, skippedRemovals)
+
+	plan, skipped, err := approvePlan(ctx, plan, interactive, autoApprove)
+	if err != nil || plan.IsEmpty() {
+		return err
+	}
+
+	fmt.Fprint(os.Stderr, "\nApplying changes...\n\n")
+
+	applier := buildApplier(providers, plan, simulated)
 
 	result, err := applier.Apply(ctx, plan)
 	if err != nil {
@@ -199,6 +202,33 @@ func checkInteractive(interactive, autoApprove bool) error {
 		return errors.New("--interactive needs a terminal on stdin; use --auto-approve to apply without prompts")
 	}
 	return nil
+}
+
+// loadConfigWithAuthFlags loads the config and applies the AWS auth flags of cmd to it.
+func loadConfigWithAuthFlags(cmd *cobra.Command) (*config.Config, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %w", err)
+	}
+	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// approvePlan returns the changes the operator approved: all of them with
+// --auto-approve, those approved one by one with --interactive, otherwise all
+// or none after one prompt. skipped counts the changes declined in a review.
+func approvePlan(ctx context.Context, plan *types.Plan, interactive, autoApprove bool) (approved *types.Plan, skipped int, err error) {
+	switch {
+	case interactive:
+		return approveInteractively(ctx, plan)
+	case autoApprove:
+		return plan, 0, nil
+	default:
+		approved, err = approveWhole(ctx, plan)
+		return approved, 0, err
+	}
 }
 
 // approveInteractively returns the plan reduced to the changes approved in the
@@ -272,11 +302,11 @@ func confirmApply(ctx context.Context, in io.Reader) (bool, error) {
 	}
 }
 
-// buildApplier returns the applier to run the plan with: a mock one when
-// simulating, otherwise a real applier wired to the configured providers.
-func buildApplier(ctx context.Context, cfg *config.Config, plan *types.Plan, simulated bool) (engine.Applier, error) {
+// applyProviders connects to the configured providers, or to none when the
+// apply is simulated.
+func applyProviders(ctx context.Context, cfg *config.Config, simulated bool) ([]provider.Provider, error) {
 	if simulated {
-		return demo.Applier{}, nil
+		return nil, nil
 	}
 
 	spinner := NewSpinner("Initializing cloud providers...")
@@ -288,6 +318,15 @@ func buildApplier(ctx context.Context, cfg *config.Config, plan *types.Plan, sim
 		return nil, err
 	}
 	spinner.Success(fmt.Sprintf("Initialized %d provider(s)", len(providers)))
+	return providers, nil
+}
+
+// buildApplier returns the applier to run the plan with: a mock one when
+// simulating, otherwise a real applier wired to the providers.
+func buildApplier(providers []provider.Provider, plan *types.Plan, simulated bool) engine.Applier {
+	if simulated {
+		return demo.Applier{}
+	}
 
 	applier := engine.NewApplier(providers)
 
@@ -305,7 +344,7 @@ func buildApplier(ctx context.Context, cfg *config.Config, plan *types.Plan, sim
 		}
 	})
 
-	return applier, nil
+	return applier
 }
 
 // printApplyResult prints the totals and any failures from an apply run.

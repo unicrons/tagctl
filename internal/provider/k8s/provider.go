@@ -43,6 +43,11 @@ type Provider struct {
 	cluster       config.KubernetesCluster
 	namespaces    []string
 	resourceTypes []string
+
+	// contextName and source describe the kubeconfig context in use and where
+	// it was loaded from, for Target.
+	contextName string
+	source      string
 }
 
 // inClusterKubeconfig is the kubeconfig value that selects the pod's service account.
@@ -58,7 +63,7 @@ const (
 
 // New creates a new Kubernetes provider with the given cluster configuration.
 func New(_ context.Context, cluster config.KubernetesCluster) (*Provider, error) {
-	cfg, err := restConfig(cluster)
+	cfg, resolved, err := restConfig(cluster)
 	if err != nil {
 		return nil, err
 	}
@@ -77,19 +82,27 @@ func New(_ context.Context, cluster config.KubernetesCluster) (*Provider, error)
 		return nil, provider.NewProviderError(providerName, "create_metadata_client", "", err)
 	}
 
-	return NewWithClients(clientset, metadataClient, cluster), nil
+	p := NewWithClients(clientset, metadataClient, cluster)
+	p.contextName, p.source = resolved.context, resolved.source
+	return p, nil
+}
+
+// origin is the kubeconfig context a cluster resolved to and where it came from.
+type origin struct {
+	context string
+	source  string
 }
 
 // restConfig resolves the API server and credentials for a cluster: the
 // in-cluster service account, an explicit kubeconfig file, or the kubectl
 // loading rules (KUBECONFIG, then ~/.kube/config, then in-cluster).
-func restConfig(cluster config.KubernetesCluster) (*rest.Config, error) {
+func restConfig(cluster config.KubernetesCluster) (*rest.Config, origin, error) {
 	if cluster.Kubeconfig == inClusterKubeconfig {
 		cfg, err := rest.InClusterConfig()
 		if err != nil {
-			return nil, provider.NewProviderError(providerName, "in_cluster_config", "", err)
+			return nil, origin{}, provider.NewProviderError(providerName, "in_cluster_config", "", err)
 		}
-		return cfg, nil
+		return cfg, origin{source: inClusterKubeconfig}, nil
 	}
 
 	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
@@ -98,11 +111,36 @@ func restConfig(cluster config.KubernetesCluster) (*rest.Config, error) {
 	}
 
 	overrides := &clientcmd.ConfigOverrides{CurrentContext: cluster.Context}
-	cfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, overrides).ClientConfig()
+	clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, overrides)
+	cfg, err := clientConfig.ClientConfig()
 	if err != nil {
-		return nil, provider.NewProviderError(providerName, "load_kubeconfig", cluster.Kubeconfig, err)
+		return nil, origin{}, provider.NewProviderError(providerName, "load_kubeconfig", cluster.Kubeconfig, err)
 	}
-	return cfg, nil
+
+	resolved := origin{context: cluster.Context, source: kubeconfigSource(cluster.Kubeconfig, os.Getenv(clientcmd.RecommendedConfigPathEnvVar))}
+	if raw, rawErr := clientConfig.RawConfig(); rawErr == nil {
+		if resolved.context == "" {
+			resolved.context = raw.CurrentContext
+		}
+		if len(raw.Contexts) == 0 {
+			// The loading rules fell back to the pod's service account.
+			resolved.source = inClusterKubeconfig
+		}
+	}
+	return cfg, resolved, nil
+}
+
+// kubeconfigSource names where the kubeconfig is read from: the configured
+// path, the KUBECONFIG variable, or the default file.
+func kubeconfigSource(configured, env string) string {
+	switch {
+	case configured != "":
+		return configured
+	case env != "":
+		return "$" + clientcmd.RecommendedConfigPathEnvVar
+	default:
+		return "~/" + clientcmd.RecommendedHomeDir + "/" + clientcmd.RecommendedFileName
+	}
 }
 
 // expandHome replaces a leading ~/ with the user's home directory.
@@ -143,6 +181,31 @@ func (p *Provider) Name() string {
 // ClusterName returns the cluster name.
 func (p *Provider) ClusterName() string {
 	return p.cluster.Name
+}
+
+// Target describes the context, kubeconfig and namespaces of the provider.
+// A provider built from clients alone reports the configured values.
+func (p *Provider) Target() provider.Target {
+	contextName := p.contextName
+	if contextName == "" {
+		contextName = p.cluster.Context
+	}
+	identity := "service account"
+	if contextName != "" {
+		identity = "context " + contextName
+	}
+	source := p.source
+	if source == "" {
+		source = kubeconfigSource(p.cluster.Kubeconfig, "")
+	}
+	return provider.Target{
+		Provider:  providerName,
+		Account:   p.cluster.Name,
+		Identity:  identity,
+		Via:       source,
+		Scope:     slices.Clone(p.namespaces),
+		ScopeKind: provider.ScopeNamespaces,
+	}
 }
 
 // AccountID returns the cluster name, the account its resources carry, so a

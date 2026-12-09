@@ -200,6 +200,10 @@ tagctl scan [flags]
   IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
 </ParamField>
 
+<ParamField path="--quiet, -q" type="boolean" default="false">
+  Leave out the [targets table](#targets-table) printed on stderr before anything is read or written
+</ParamField>
+
 <ParamField path="--verbose" type="boolean" default="false">
   Show all findings; by default the table stops after the first 10 (`... and N more findings`)
 </ParamField>
@@ -290,6 +294,38 @@ Detailed results saved to:
   • HTML: /path/to/output/scan-20260202-105148.html
 ```
 </Accordion>
+
+### Targets table
+
+Once the providers are connected, and before any resource is listed, `scan`
+prints on stderr one row per AWS account and Kubernetes cluster it is about
+to read:
+
+```
+Targets (3)
+  PROVIDER    ACCOUNT       IDENTITY                 VIA                 SCOPE
+  ────────    ───────       ────────                 ───                 ─────
+  aws         123456789012  assumed-role/TagctlScan  profile production  17 regions
+  aws         210987654321  user/ci-runner           env                 eu-west-1, us-east-1
+  kubernetes  prod-eks      context prod-eks         ~/.kube/config      ns app, backend
+```
+
+| Column | Content |
+|---|---|
+| `IDENTITY` | The caller, shortened: `assumed-role/<role>` (no session name), `user/<name>` (no path), `root`. For a cluster, the kubeconfig context, or `service account` in-cluster. `--log-level info` logs the full ARN |
+| `VIA` | Where the credentials came from: `profile <name>`, `env`, `sso <profile>`, `instance role`, `container role`, `web identity`, `credential process <profile>`, `login <profile>`, or `sdk chain` when the SDK does not say. `+ mfa` and `+ external id` are appended when the account uses them; the external id itself is never printed. For a cluster, the kubeconfig file (`$KUBECONFIG` when it came from the variable) or `in-cluster` |
+| `SCOPE` | The regions or namespaces, named when there are up to three and counted beyond (`17 regions`); `all namespaces` when a cluster has none configured |
+
+The table is printed when stderr is a terminal, or anywhere with
+`--log-level info` or `debug`; `--quiet` always leaves it out, and stdout is
+never affected. Past 20 rows it lists the first 20 and `… and N more`;
+`--log-level info` lists every row.
+
+`apply` prints the same table before its confirmation prompt, reduced to the
+accounts the plan writes to, with a `CHANGES` column. A plan entry whose
+account no configured provider covers gets a row whose `VIA` is
+`no provider configured`, so a plan scanned with other credentials is
+visible before anything is written.
 
 ### Scanning some resource types
 
@@ -520,6 +556,11 @@ This is the only command that writes to the cloud. The shipped `TagctlScan`
 role cannot run it; assume `TagctlApply` for this run with `--role` (see
 [Scan role vs apply role](/credentials#scan-role-vs-apply-role)).
 
+`apply` connects to the configured providers before the confirmation prompt
+and lists the accounts it writes to, with the identity it uses and the number
+of changes for each (see [Targets table](#targets-table)). Credentials that
+cannot be resolved, or an MFA code, are asked for before the prompt too.
+
 `apply` adds, updates and removes tags. A plan with any other action, a change
 without a tag name or a tag that one resource both sets and removes is
 rejected when it is loaded, before the confirmation prompt, and nothing is
@@ -584,6 +625,10 @@ without them the removals fail and the additions are still applied.
   IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
 </ParamField>
 
+<ParamField path="--quiet, -q" type="boolean" default="false">
+  Leave out the [targets table](#targets-table) printed on stderr before the confirmation prompt
+</ParamField>
+
 <ParamField path="--auto-approve" type="boolean" default="false">
   Skip confirmation prompt
 </ParamField>
@@ -637,6 +682,11 @@ Changes to apply:
   • 3 resources will be modified
   • 5 tags will be added
   • 0 tags will be updated
+
+Targets (1)
+  PROVIDER  ACCOUNT       IDENTITY                  VIA                 SCOPE       CHANGES
+  ────────  ───────       ────────                  ───                 ─────       ───────
+  aws       123456789012  assumed-role/TagctlApply  profile production  17 regions  5
 
 Do you want to apply these changes? [y/N]: y
 

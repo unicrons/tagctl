@@ -46,6 +46,7 @@ internal/
 │   ├── progress.go       # Spinner on stderr
 │   ├── color.go          # paletteFor: ANSI codes per stream
 │   ├── auth.go           # AWS auth flags shared by scan/apply/cost
+│   ├── targets.go        # Targets table (--quiet) printed before scan/apply
 │   └── providers.go      # Provider initialization
 ├── config/config.go      # YAML config parsing and validation
 ├── demo/                 # Example data: scan.go (scan --mock, demo mode),
@@ -359,6 +360,18 @@ a scan file counts resources but has neither (written before the inventory).
   `maxRetryAttempts` (7) unless `AWS_RETRY_MODE`/`AWS_MAX_ATTEMPTS` or the
   profile set them. `--profile`/`--role` and friends live in
   `internal/cli/auth.go` and override a config with at most one AWS entry.
+- **Targets table**: providers that implement `provider.Describer` return a
+  `provider.Target` (account, short identity, credential source, regions or
+  namespaces; never a secret). AWS records the base credentials' `Source`
+  before assuming a role (`credentialVia`, `shortIdentity` in
+  `internal/provider/aws/target.go`); Kubernetes records the resolved context
+  and kubeconfig source in `restConfig`. `internal/cli/targets.go` prints them
+  on stderr after `initProviders`: `scan` before discovery, `apply` before the
+  prompt with a `CHANGES` column and a `no provider configured` row for plan
+  accounts no provider covers. Shown on a terminal (`stderrIsTerminal`, a test
+  seam) or at `--log-level info`, never with `--quiet`; truncated past
+  `maxTargetRows` (20) below info. `apply` connects its providers before the
+  prompt (`applyProviders`), so credential errors and MFA prompts come first
 - **AWS partitions**: `New` reads the partition from the caller identity ARN
   (`partitionOf`) into `Provider.partition`; empty means `aws` (providers built
   in tests). Build every ARN with `p.buildARN`/`p.ec2ARN`, never a literal
