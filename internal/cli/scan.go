@@ -44,6 +44,9 @@ Examples:
   tagctl scan --region eu-west-1
   tagctl scan --region eu-west-1 --region us-east-1
 
+  # Every enabled region but some
+  tagctl scan --exclude-region ap-east-1 --exclude-region me-south-1
+
   # Only evaluate some resource types (path.Match globs, quoted for the shell)
   tagctl scan --resource-type 'aws_s3_*' --resource-type aws_instance
 
@@ -78,6 +81,7 @@ func init() {
 	scanCmd.Flags().Bool("mock", false, "use mock data for demonstration")
 	scanCmd.Flags().Bool("allow-partial", false, "succeed with a warning when discovery failed for part of the estate")
 	scanCmd.Flags().StringSlice("region", nil, "AWS region(s) to scan (default: all available regions)")
+	scanCmd.Flags().StringSlice(flagExcludeRegion, nil, "AWS region(s) to leave out, of --region or of every enabled region")
 	scanCmd.Flags().StringArray(flagResourceType, nil, "only evaluate and report resource types matching this glob, e.g. 'aws_s3_*' (repeatable; default: every type)")
 	addOutputDirFlag(scanCmd, "directory to write the JSON, CSV and HTML reports to")
 	scanCmd.Flags().Bool(flagNoFiles, false, "write no JSON, CSV or HTML report files")
@@ -89,8 +93,9 @@ func init() {
 }
 
 const (
-	flagNoFiles      = "no-files"
-	flagResourceType = "resource-type"
+	flagExcludeRegion = "exclude-region"
+	flagNoFiles       = "no-files"
+	flagResourceType  = "resource-type"
 )
 
 // scanProviders builds the providers a real scan runs against; tests replace it.
@@ -98,14 +103,15 @@ var scanProviders = initProviders
 
 // scanOptions holds the scan flags that are not gate or auth flags.
 type scanOptions struct {
-	verbose       bool
-	mock          bool
-	allowPartial  bool
-	noFiles       bool
-	regions       []string
-	resourceTypes []string
-	outputDir     string
-	showTargets   bool
+	verbose        bool
+	mock           bool
+	allowPartial   bool
+	noFiles        bool
+	regions        []string
+	excludeRegions []string
+	resourceTypes  []string
+	outputDir      string
+	showTargets    bool
 }
 
 // readScanFlags parses and validates the scan flags.
@@ -116,6 +122,7 @@ func readScanFlags(cmd *cobra.Command) (scanOptions, error) {
 	opts.allowPartial, _ = cmd.Flags().GetBool("allow-partial")
 	opts.noFiles, _ = cmd.Flags().GetBool(flagNoFiles)
 	opts.regions, _ = cmd.Flags().GetStringSlice("region")
+	opts.excludeRegions, _ = cmd.Flags().GetStringSlice(flagExcludeRegion)
 	opts.showTargets = showTargets(cmd)
 
 	opts.resourceTypes, _ = cmd.Flags().GetStringArray(flagResourceType)
@@ -150,6 +157,9 @@ func runScan(cmd *cobra.Command, args []string) error {
 
 	cfg, err := loadConfigWithFlags(cmd)
 	if err != nil {
+		return err
+	}
+	if err = applyRegionFlags(cfg, opts.regions, opts.excludeRegions); err != nil {
 		return err
 	}
 

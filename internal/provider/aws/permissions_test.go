@@ -433,6 +433,10 @@ var (
 	}
 	// Exported methods of this package that the regexp would mistake for SDK calls.
 	notSDKCalls = map[string]bool{"ListResources": true}
+	// Calls made with the base credentials before tagctl assumes a role, so
+	// the base identity needs them, not the TagctlScan or TagctlApply role.
+	// docs/credentials.mdx lists them.
+	baseIdentityCalls = map[string]bool{"ListMFADevices": true}
 )
 
 // Every SDK operation the provider calls must be allowed by one of the
@@ -467,7 +471,7 @@ func TestPermissionPolicies_CoverProviderCalls(t *testing.T) {
 			ops[m[1]] = true
 		}
 		for op := range ops {
-			if notSDKCalls[op] {
+			if notSDKCalls[op] || baseIdentityCalls[op] {
 				continue
 			}
 			if alias, ok := actionAliases[op]; ok {

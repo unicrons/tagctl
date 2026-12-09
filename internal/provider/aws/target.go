@@ -87,7 +87,7 @@ func credentialVia(account cfgpkg.AWSAccount, source string) string {
 		via = "sdk chain"
 	}
 
-	if account.MFASerial != "" {
+	if account.MFASerial != "" || account.MFA {
 		via += " + mfa"
 	}
 	if account.ExternalID != "" {
