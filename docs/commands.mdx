@@ -181,15 +181,37 @@ list of checks.
 Scan cloud resources and report tag compliance.
 
 ```bash
-tagctl scan [flags]
+tagctl scan [flags]        # every configured provider
+tagctl scan aws [flags]    # AWS accounts only
+tagctl scan k8s [flags]    # Kubernetes clusters only (alias: kubernetes)
+```
+
+### Provider subcommands
+
+`tagctl scan aws` and `tagctl scan k8s` scan one provider and take only its
+flags: `scan aws` has the AWS identity flags (`--profile`, `--role`, …) and
+`--region`/`--exclude-region`; `scan k8s` has `--kubeconfig`, `--context`
+and `--namespace`. Every other flag below is shared. The entries of the
+other provider in `tagctl.yaml` are ignored, and the file needs no `clouds`
+section at all: without an AWS account, `scan aws` uses the SDK default chain;
+without a cluster, `scan k8s` uses the kubeconfig's current context. The
+policy, rules and `ignore` sections apply as usual.
+
+The provider flags still work on the bare `tagctl scan` and `tagctl apply`,
+hidden from the help and printing a deprecation notice; they will be removed
+in the next release.
+
+```bash
+tagctl scan aws -p production --region eu-west-1
+tagctl scan k8s --context prod --namespace app
 ```
 
 <ParamField path="--region" type="string[]" default="all regions">
-  AWS region(s) to scan; overrides `regions` in the config file. If omitted, all available regions are discovered and scanned. Also filters S3 buckets by their region.
+  On `scan aws` and `scan`: AWS region(s) to scan; overrides `regions` in the config file. If omitted, all available regions are discovered and scanned. Also filters S3 buckets by their region.
 </ParamField>
 
 <ParamField path="--exclude-region" type="string[]">
-  AWS region(s) to leave out, of `--region` or of every enabled region; added to `exclude_regions` of every account. A region in both `--region` and `--exclude-region` is rejected
+  On `scan aws` and `scan`: AWS region(s) to leave out, of `--region` or of every enabled region; added to `exclude_regions` of every account. A region in both `--region` and `--exclude-region` is rejected
 </ParamField>
 
 <ParamField path="--resource-type" type="string[]" default="every type">
@@ -197,31 +219,31 @@ tagctl scan [flags]
 </ParamField>
 
 <ParamField path="--profile, -p" type="string">
-  AWS profile from `~/.aws/config`; overrides `profile` in the config (which must have zero or one AWS entry)
+  On `aws`: AWS profile from `~/.aws/config`; overrides `profile` in the config (which must have zero or one AWS entry)
 </ParamField>
 
 <ParamField path="--role" type="string">
-  IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
+  On `aws`: IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
 </ParamField>
 
 <ParamField path="--mfa" type="boolean" default="false">
-  Find the MFA device for `--role` with `iam:ListMFADevices` instead of `--mfa-serial` (see [Assuming Roles](/credentials#assuming-roles))
+  On `aws`: Find the MFA device for `--role` with `iam:ListMFADevices` instead of `--mfa-serial` (see [Assuming Roles](/credentials#assuming-roles))
 </ParamField>
 
 <ParamField path="--aws-retries-max-attempts" type="int" default="7">
-  Attempts per AWS call, the first included, on every account; wins over `retries_max_attempts`, `AWS_MAX_ATTEMPTS` and the profile (see [Retries](/credentials#retries))
+  On `aws`: Attempts per AWS call, the first included, on every account; wins over `retries_max_attempts`, `AWS_MAX_ATTEMPTS` and the profile (see [Retries](/credentials#retries))
 </ParamField>
 
 <ParamField path="--kubeconfig" type="string">
-  Kubeconfig file, or `in-cluster`; overrides `kubeconfig` of the single configured cluster, or creates one (see [Kubernetes flags](/providers/kubernetes#command-line-flags))
+  On `k8s`: Kubeconfig file, or `in-cluster`; overrides `kubeconfig` of the single configured cluster, or creates one (see [Kubernetes flags](/providers/kubernetes#command-line-flags))
 </ParamField>
 
 <ParamField path="--context" type="string[]">
-  Kubeconfig context(s). Without a cluster in the config, each one becomes a cluster named after it; with one, it replaces its `context`. Default: the current context
+  On `k8s`: Kubeconfig context(s). Without a cluster in the config, each one becomes a cluster named after it; with one, it replaces its `context`. Default: the current context
 </ParamField>
 
 <ParamField path="--namespace" type="string[]" default="all namespaces">
-  Namespace(s) to scan; overrides `namespaces` of the single configured cluster
+  On `k8s`: Namespace(s) to scan; overrides `namespaces` of the single configured cluster
 </ParamField>
 
 <ParamField path="--quiet, -q" type="boolean" default="false">
@@ -266,13 +288,13 @@ tagctl scan --exclude-region ap-east-1 --exclude-region me-south-1
 ```
 
 ```bash Another profile or an assumed role
-tagctl scan --profile production
-tagctl scan --role arn:aws:iam::123456789012:role/TagctlScan --external-id 4f2c9a
+tagctl scan aws --profile production
+tagctl scan aws --role arn:aws:iam::123456789012:role/TagctlScan --external-id 4f2c9a
 ```
 
 ```bash A cluster from the command line
-tagctl scan --context prod --namespace app
-tagctl scan --kubeconfig ~/.kube/eks --context prod,staging
+tagctl scan k8s --context prod --namespace app
+tagctl scan k8s --kubeconfig ~/.kube/eks --context prod,staging
 ```
 
 ```bash Verbose with debug logging
@@ -582,8 +604,14 @@ rules that could not be applied under `warnings`.
 Apply the planned tag changes.
 
 ```bash
-tagctl apply [flags]
+tagctl apply [flags]        # the whole plan
+tagctl apply aws [flags]    # only the changes to AWS resources
+tagctl apply k8s [flags]    # only the changes to Kubernetes resources
 ```
+
+`apply aws` and `apply k8s` skip the changes of the other provider (counted
+on stderr: `Skipping N change(s) for providers other than …`) and take only
+their provider's flags, as the [scan subcommands](#provider-subcommands) do.
 
 This is the only command that writes to the cloud. The shipped `TagctlScan`
 role cannot run it; assume `TagctlApply` for this run with `--role` (see
@@ -651,31 +679,31 @@ without them the removals fail and the additions are still applied.
 </ParamField>
 
 <ParamField path="--profile, -p" type="string">
-  AWS profile from `~/.aws/config`; overrides `profile` in the config (which must have zero or one AWS entry)
+  On `aws`: AWS profile from `~/.aws/config`; overrides `profile` in the config (which must have zero or one AWS entry)
 </ParamField>
 
 <ParamField path="--role" type="string">
-  IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
+  On `aws`: IAM role ARN to assume. `--external-id`, `--session-duration` (900–43200, default 3600), `--role-session-name` (default `tagctl`) and `--mfa-serial` (TOTP read from stdin) refine it
 </ParamField>
 
 <ParamField path="--mfa" type="boolean" default="false">
-  Find the MFA device for `--role` with `iam:ListMFADevices` instead of `--mfa-serial` (see [Assuming Roles](/credentials#assuming-roles))
+  On `aws`: Find the MFA device for `--role` with `iam:ListMFADevices` instead of `--mfa-serial` (see [Assuming Roles](/credentials#assuming-roles))
 </ParamField>
 
 <ParamField path="--aws-retries-max-attempts" type="int" default="7">
-  Attempts per AWS call, the first included, on every account; wins over `retries_max_attempts`, `AWS_MAX_ATTEMPTS` and the profile (see [Retries](/credentials#retries))
+  On `aws`: Attempts per AWS call, the first included, on every account; wins over `retries_max_attempts`, `AWS_MAX_ATTEMPTS` and the profile (see [Retries](/credentials#retries))
 </ParamField>
 
 <ParamField path="--kubeconfig" type="string">
-  Kubeconfig file, or `in-cluster`; overrides `kubeconfig` of the single configured cluster, or creates one (see [Kubernetes flags](/providers/kubernetes#command-line-flags))
+  On `k8s`: Kubeconfig file, or `in-cluster`; overrides `kubeconfig` of the single configured cluster, or creates one (see [Kubernetes flags](/providers/kubernetes#command-line-flags))
 </ParamField>
 
 <ParamField path="--context" type="string[]">
-  Kubeconfig context(s). Without a cluster in the config, each one becomes a cluster named after it; with one, it replaces its `context`. Default: the current context
+  On `k8s`: Kubeconfig context(s). Without a cluster in the config, each one becomes a cluster named after it; with one, it replaces its `context`. Default: the current context
 </ParamField>
 
 <ParamField path="--namespace" type="string[]" default="all namespaces">
-  Namespace(s) to scan; overrides `namespaces` of the single configured cluster
+  On `k8s`: Namespace(s) to scan; overrides `namespaces` of the single configured cluster
 </ParamField>
 
 <ParamField path="--quiet, -q" type="boolean" default="false">

@@ -17,8 +17,11 @@ import (
 	"github.com/unicrons/tagctl/internal/provider/k8s"
 )
 
-// providerAWS is the provider name AWS resources and config entries carry.
-const providerAWS = "aws"
+// Provider names resources and config entries carry.
+const (
+	providerAWS        = "aws"
+	providerKubernetes = "kubernetes"
+)
 
 // newKubernetesProvider builds the provider for one cluster; tests replace it.
 var newKubernetesProvider = func(ctx context.Context, cluster config.KubernetesCluster) (provider.Provider, error) {
@@ -46,19 +49,26 @@ func loadConfig() (*config.Config, error) {
 }
 
 // loadConfigWithFlags loads the config and applies the AWS and Kubernetes
-// flags of cmd to it; a command without Kubernetes flags only gets the AWS ones.
+// flags cmd has to it. A provider subcommand keeps only its provider's
+// entries, adding the default one when there is none.
 func loadConfigWithFlags(cmd *cobra.Command) (*config.Config, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
-	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
-		return nil, err
-	}
-	if cmd.Flags().Lookup(flagKubeconfig) != nil {
-		if err = applyKubernetesFlags(cfg, readKubernetesFlags(cmd)); err != nil {
-			return nil, err
+	applyFlags := func() error {
+		if cmd.Flags().Lookup(flagRole) != nil {
+			if flagErr := applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); flagErr != nil {
+				return flagErr
+			}
 		}
+		if cmd.Flags().Lookup(flagKubeconfig) != nil {
+			return applyKubernetesFlags(cfg, readKubernetesFlags(cmd))
+		}
+		return nil
+	}
+	if err = restrictToProvider(cfg, providerOf(cmd), applyFlags); err != nil {
+		return nil, err
 	}
 	return cfg, nil
 }

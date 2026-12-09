@@ -56,25 +56,40 @@ Examples:
   # Decide resource by resource
   tagctl apply --interactive
 
-  # Apply with a different profile or an assumed role
-  tagctl apply --profile production
-  tagctl apply --role arn:aws:iam::123456789012:role/TagWriter
-
-  # Apply to the cluster of a kubeconfig context
-  tagctl apply --context prod`,
+  # Only the changes of one provider, with its flags
+  tagctl apply aws --profile production
+  tagctl apply aws --role arn:aws:iam::123456789012:role/TagWriter
+  tagctl apply k8s --context prod`,
 	RunE: runApply,
 }
 
+// applyAWSCmd applies the plan changes of AWS resources only.
+var applyAWSCmd = newProviderCommand(providerAWS, "aws", nil, "Apply the planned changes to AWS resources only", `  tagctl apply aws
+  tagctl apply aws --role arn:aws:iam::123456789012:role/TagctlApply --mfa`,
+	runApply, addApplyFlags, addAWSAuthFlags)
+
+// applyKubernetesCmd applies the plan changes of Kubernetes resources only.
+var applyKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{providerKubernetes}, "Apply the planned changes to Kubernetes resources only", `  tagctl apply k8s
+  tagctl apply k8s --context prod`,
+	runApply, addApplyFlags, addKubernetesFlags)
+
 func init() {
-	applyCmd.Flags().String("plan", "", "plan file to apply (default: latest in --output-dir)")
-	addOutputDirFlag(applyCmd, "directory to look for the latest plan in")
-	applyCmd.Flags().Bool("auto-approve", false, "skip confirmation prompt")
-	applyCmd.Flags().BoolP("interactive", "i", false, "review the plan resource by resource and apply only the approved changes")
-	applyCmd.Flags().Bool("mock", false, "use mock applier for demonstration")
-	applyCmd.Flags().Bool(allowRemovalsFlag, false, "remove the tags the plan removes (skipped by default)")
-	addAWSAuthFlags(applyCmd)
-	addKubernetesFlags(applyCmd)
-	addQuietFlag(applyCmd)
+	applyCmd.Args = cobra.NoArgs
+	addApplyFlags(applyCmd)
+	deprecateProviderFlags(applyCmd, addAWSAuthFlags, "aws")
+	deprecateProviderFlags(applyCmd, addKubernetesFlags, "k8s")
+	applyCmd.AddCommand(applyAWSCmd, applyKubernetesCmd)
+}
+
+// addApplyFlags registers the flags apply shares with its provider subcommands.
+func addApplyFlags(cmd *cobra.Command) {
+	cmd.Flags().String("plan", "", "plan file to apply (default: latest in --output-dir)")
+	addOutputDirFlag(cmd, "directory to look for the latest plan in")
+	cmd.Flags().Bool("auto-approve", false, "skip confirmation prompt")
+	cmd.Flags().BoolP("interactive", "i", false, "review the plan resource by resource and apply only the approved changes")
+	cmd.Flags().Bool("mock", false, "use mock applier for demonstration")
+	cmd.Flags().Bool(allowRemovalsFlag, false, "remove the tags the plan removes (skipped by default)")
+	addQuietFlag(cmd)
 }
 
 func runApply(cmd *cobra.Command, args []string) error {
@@ -123,6 +138,9 @@ func runApply(cmd *cobra.Command, args []string) error {
 		fmt.Println("Plan has no changes to apply.")
 		return nil
 	}
+
+	plan, otherProviders := onlyProviderChanges(plan, providerOf(cmd))
+	printOtherProviderChanges(otherProviders, providerOf(cmd))
 
 	allowRemovals, _ := cmd.Flags().GetBool(allowRemovalsFlag)
 	plan, skippedRemovals := withoutRemovals(plan, allowRemovals)

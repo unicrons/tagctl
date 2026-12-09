@@ -25,8 +25,6 @@ import (
 	"github.com/unicrons/tagctl/internal/types"
 )
 
-const providerKubernetes = "kubernetes"
-
 // useFakeClusters serves every configured cluster from the clientset registered
 // under its name and returns the clusters the constructor was asked for.
 func useFakeClusters(t *testing.T, clientsets map[string]*fake.Clientset) *[]config.KubernetesCluster {

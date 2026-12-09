@@ -14,7 +14,7 @@ import (
 func addAWSAuthFlags(cmd *cobra.Command) {
 	f := cmd.Flags()
 	f.StringP("profile", "p", "", "AWS profile from ~/.aws/config (default: SDK credential chain)")
-	f.String("role", "", "IAM role ARN to assume")
+	f.String(flagRole, "", "IAM role ARN to assume")
 	f.String("external-id", "", "external ID for --role")
 	f.Int("session-duration", 0, "assumed-role session duration in seconds (default 3600)")
 	f.String("role-session-name", "", "session name for --role (default tagctl)")
@@ -24,6 +24,7 @@ func addAWSAuthFlags(cmd *cobra.Command) {
 }
 
 const (
+	flagRole    = "role"
 	flagMFA     = "mfa"
 	flagRetries = "aws-retries-max-attempts"
 )
