@@ -652,3 +652,26 @@ func TestLoad_GCPOrganization(t *testing.T) {
 		t.Errorf("gcp_organization = %+v", cfg.Clouds.GCPOrganization)
 	}
 }
+
+func TestValidate_Cost(t *testing.T) {
+	for _, tc := range []struct {
+		cost CostConfig
+		ok   bool
+	}{
+		{CostConfig{}, true},
+		{CostConfig{GCP: GCPCost{BillingTable: "billing-prj.billing_export.gcp_billing_export_v1_01ABCD_234EFG_56789H"}}, true},
+		{CostConfig{GCP: GCPCost{BillingTable: "example.com:billing-prj.ds.t"}}, true},
+		{CostConfig{GCP: GCPCost{BillingTable: "ds.table"}}, false},
+		{CostConfig{GCP: GCPCost{BillingTable: "prj-1234.ds.t` WHERE 1=1 --"}}, false},
+		{CostConfig{Azure: AzureCost{Scope: "/subscriptions/00000000-0000-0000-0000-000000000001"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-web"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "/providers/Microsoft.Management/managementGroups/platform"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "/providers/Microsoft.Billing/billingAccounts/1234:5678_2019-05-31/billingProfiles/ABCD-EFGH"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "subscriptions/x"}}, false},
+	} {
+		err := (&Config{Cost: tc.cost}).Validate()
+		if (err == nil) != tc.ok {
+			t.Errorf("Validate(%+v) = %v, want ok %v", tc.cost, err, tc.ok)
+		}
+	}
+}

@@ -35,6 +35,55 @@ type Config struct {
 
 	// Normalize configures tag value drift detection.
 	Normalize NormalizeConfig `yaml:"normalize" mapstructure:"normalize"`
+
+	// Cost tells tagctl cost where each cloud keeps its spend.
+	Cost CostConfig `yaml:"cost" mapstructure:"cost"`
+}
+
+// CostConfig is where tagctl cost reads spend outside AWS, which needs none.
+type CostConfig struct {
+	GCP   GCPCost   `yaml:"gcp" mapstructure:"gcp"`
+	Azure AzureCost `yaml:"azure" mapstructure:"azure"`
+}
+
+// GCPCost is the Cloud Billing export tagctl cost gcp queries.
+type GCPCost struct {
+	// BillingTable is the standard usage cost export table, as
+	// project.dataset.table.
+	BillingTable string `yaml:"billing_table" mapstructure:"billing_table"`
+}
+
+// AzureCost is the scope tagctl cost azure queries Cost Management at.
+type AzureCost struct {
+	// Scope is an ARM scope: /subscriptions/<id>, a resource group, a
+	// management group or a billing account. Empty means the subscription of
+	// the first clouds.azure entry.
+	Scope string `yaml:"scope" mapstructure:"scope"`
+}
+
+// billingTablePattern is project.dataset.table, the project optionally with
+// a domain prefix (example.com:project).
+var billingTablePattern = regexp.MustCompile(`^([a-z0-9.-]+:)?[a-z][a-z0-9-]{4,28}[a-z0-9]\.[A-Za-z0-9_]+\.[A-Za-z0-9_$-]+$`)
+
+// ValidBillingTable reports whether a Cloud Billing export table is written
+// as project.dataset.table.
+func ValidBillingTable(table string) bool { return billingTablePattern.MatchString(table) }
+
+// azureScopePattern is the ARM scopes Cost Management answers for.
+var azureScopePattern = regexp.MustCompile(`(?i)^/(subscriptions/[0-9a-f-]{36}(/resourceGroups/[-\w._()]{1,90})?|providers/Microsoft\.Management/managementGroups/[-\w._()]{1,90}|providers/Microsoft\.Billing/billingAccounts/[\w:._-]{1,200}(/(billingProfiles|departments|enrollmentAccounts|invoiceSections)/[\w:._-]{1,200})*)$`)
+
+// ValidAzureCostScope reports whether s is a scope Cost Management answers
+// for.
+func ValidAzureCostScope(s string) bool { return azureScopePattern.MatchString(s) }
+
+func (c CostConfig) validate() error {
+	if c.GCP.BillingTable != "" && !ValidBillingTable(c.GCP.BillingTable) {
+		return fmt.Errorf("cost.gcp.billing_table: %q is not project.dataset.table", c.GCP.BillingTable)
+	}
+	if c.Azure.Scope != "" && !ValidAzureCostScope(c.Azure.Scope) {
+		return fmt.Errorf("cost.azure.scope: %q is not a subscription, resource group, management group or billing account scope", c.Azure.Scope)
+	}
+	return nil
 }
 
 // NormalizeConfig controls how tagctl groups tag values that look like
@@ -679,6 +728,9 @@ var awsRegionPattern = regexp.MustCompile(`^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-\d
 // and evaluate works from a JSON file.
 func (c *Config) Validate() error {
 	if err := c.validateAWS(); err != nil {
+		return err
+	}
+	if err := c.Cost.validate(); err != nil {
 		return err
 	}
 	if err := c.validateGCP(); err != nil {
