@@ -76,12 +76,17 @@ var applyKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{
   tagctl apply k8s --context prod`,
 	runApply, addApplyFlags, addKubernetesFlags)
 
+// applyGCPCmd applies the plan changes of Google Cloud resources only.
+var applyGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Apply the planned changes to Google Cloud resources only", `  tagctl apply gcp
+  tagctl apply gcp --plan tagctl-output/plan.json`,
+	runApply, addApplyFlags, func(*cobra.Command) {})
+
 func init() {
 	applyCmd.Args = cobra.NoArgs
 	addApplyFlags(applyCmd)
 	deprecateProviderFlags(applyCmd, addAWSAuthFlags, "aws")
 	deprecateProviderFlags(applyCmd, addKubernetesFlags, "k8s")
-	applyCmd.AddCommand(applyAWSCmd, applyKubernetesCmd)
+	applyCmd.AddCommand(applyAWSCmd, applyGCPCmd, applyKubernetesCmd)
 }
 
 // addApplyFlags registers the flags apply shares with its provider subcommands.

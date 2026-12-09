@@ -273,13 +273,54 @@ func (o AWSOrganization) validate() error {
 	return nil
 }
 
-// GCPAccount represents a GCP project configuration.
+// GCP resource types, named as in the Terraform google provider.
+const (
+	GCPComputeInstance = "google_compute_instance"
+)
+
+// GCPAccount is one Google Cloud project. Credentials come from Application
+// Default Credentials; none are read from this file.
 type GCPAccount struct {
-	// Project is the GCP project ID.
+	// Project is the project id. Empty means the project of the credentials
+	// or of the environment (GOOGLE_CLOUD_PROJECT, gcloud's default).
 	Project string `yaml:"project" mapstructure:"project"`
 
-	// CredentialsFile path to service account JSON.
+	// Regions limits the scan to these regions; empty means every region.
+	Regions []string `yaml:"regions" mapstructure:"regions"`
+
+	// CredentialsFile is reserved for a service account key file.
 	CredentialsFile string `yaml:"credentials_file" mapstructure:"credentials_file"`
+}
+
+var (
+	gcpProjectPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	gcpRegionPattern  = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+$`)
+)
+
+// validateGCP checks the clouds.gcp entries.
+func (c *Config) validateGCP() error {
+	seen := map[string]bool{}
+	for i, acc := range c.Clouds.GCP {
+		if acc.Project != "" && !gcpProjectPattern.MatchString(acc.Project) {
+			return fmt.Errorf("gcp[%d]: invalid project id %q", i, acc.Project)
+		}
+		if seen[acc.Project] {
+			if acc.Project == "" {
+				return fmt.Errorf("gcp[%d]: only one entry may omit project, since the default credentials name a single project", i)
+			}
+			return fmt.Errorf("gcp[%d]: project %q is listed twice", i, acc.Project)
+		}
+		seen[acc.Project] = true
+		for _, region := range acc.Regions {
+			if !gcpRegionPattern.MatchString(region) {
+				return fmt.Errorf("gcp[%d]: invalid region %q, want a region such as europe-west1 (not a zone)", i, region)
+			}
+		}
+		if acc.CredentialsFile != "" {
+			return fmt.Errorf("gcp[%d]: credentials_file is not supported yet; point %s at the file instead", i, "GOOGLE_APPLICATION_CREDENTIALS")
+		}
+	}
+	return nil
 }
 
 // AzureAccount represents an Azure subscription configuration.
@@ -529,6 +570,9 @@ var awsRegionPattern = regexp.MustCompile(`^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-\d
 // and evaluate works from a JSON file.
 func (c *Config) Validate() error {
 	if err := c.validateAWS(); err != nil {
+		return err
+	}
+	if err := c.validateGCP(); err != nil {
 		return err
 	}
 

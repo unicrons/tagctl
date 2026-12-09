@@ -14,14 +14,25 @@ import (
 	"github.com/unicrons/tagctl/internal/log"
 	"github.com/unicrons/tagctl/internal/provider"
 	"github.com/unicrons/tagctl/internal/provider/aws"
+	"github.com/unicrons/tagctl/internal/provider/gcp"
 	"github.com/unicrons/tagctl/internal/provider/k8s"
 )
 
 // Provider names resources and config entries carry.
 const (
 	providerAWS        = "aws"
+	providerGCP        = "gcp"
 	providerKubernetes = "kubernetes"
 )
+
+// newGCPProvider builds the provider for one project; tests replace it.
+var newGCPProvider = func(ctx context.Context, project config.GCPAccount) (provider.Provider, error) {
+	p, err := gcp.New(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // newAWSProvider builds the provider for one account; tests replace it.
 var newAWSProvider = func(ctx context.Context, account config.AWSAccount) (provider.Provider, error) {
@@ -132,6 +143,15 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 		providers = append(providers, conn.provider)
 	}
 
+	for i, project := range cfg.Clouds.GCP {
+		log.Info("Providers: Initializing GCP provider %d/%d (project=%s)", i+1, len(cfg.Clouds.GCP), project.Project)
+		p, err := newGCPProvider(ctx, project)
+		if err != nil {
+			return nil, fmt.Errorf("failed to initialize GCP provider for project '%s': %w", project.Project, err)
+		}
+		providers = append(providers, p)
+	}
+
 	for i, cluster := range cfg.Clouds.Kubernetes {
 		log.Info("Providers: Initializing Kubernetes provider %d/%d (cluster=%s, context=%s)",
 			i+1, len(cfg.Clouds.Kubernetes), cluster.Name, cluster.Context)
@@ -151,7 +171,7 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 
 // hasConfiguredProviders reports whether the config has an AWS account or a Kubernetes cluster.
 func hasConfiguredProviders(cfg *config.Config) bool {
-	has := len(cfg.Clouds.AWS) > 0 || len(cfg.Clouds.Kubernetes) > 0 || cfg.Clouds.AWSOrganization != nil
+	has := len(cfg.Clouds.AWS) > 0 || len(cfg.Clouds.Kubernetes) > 0 || cfg.Clouds.AWSOrganization != nil || len(cfg.Clouds.GCP) > 0
 	log.Debug("Config: hasConfiguredProviders=%v (AWS=%d, Kubernetes=%d)", has, len(cfg.Clouds.AWS), len(cfg.Clouds.Kubernetes))
 	return has
 }

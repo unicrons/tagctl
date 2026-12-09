@@ -99,6 +99,14 @@ func connectEach(ctx context.Context, cfg *config.Config) []connection {
 		conns = append(conns, connection{label: providerAWS + " organization", err: err})
 	}
 	conns = append(conns, connectMembers(ctx, members)...)
+	for _, project := range cfg.Clouds.GCP {
+		label := providerGCP + " (default project)"
+		if project.Project != "" {
+			label = providerGCP + " " + project.Project
+		}
+		p, err := newGCPProvider(ctx, project)
+		conns = append(conns, connection{label: label, provider: p, err: err})
+	}
 	for _, cluster := range cfg.Clouds.Kubernetes {
 		p, err := newKubernetesProvider(ctx, cluster)
 		conns = append(conns, connection{label: providerKubernetes + " " + cluster.Name, provider: p, err: err})

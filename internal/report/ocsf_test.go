@@ -291,3 +291,15 @@ func TestWriteOCSF_EmptyScanIsAnEmptyArray(t *testing.T) {
 		t.Errorf("output = %s, want []", got)
 	}
 }
+
+func TestOCSFCloud_ProviderNames(t *testing.T) {
+	for provider, want := range map[string]string{"aws": "AWS", "gcp": "GCP", "kubernetes": "Kubernetes", "other": "other"} {
+		got := ocsfCloud(types.Resource{Provider: provider, Account: "acc"})
+		if got.Provider != want {
+			t.Errorf("ocsfCloud(%q).Provider = %q, want %q", provider, got.Provider, want)
+		}
+		if provider == "gcp" && (got.Account == nil || got.Account.UID != "acc" || got.Account.Type != "") {
+			t.Errorf("GCP account = %+v, want the project as uid and no AWS type", got.Account)
+		}
+	}
+}

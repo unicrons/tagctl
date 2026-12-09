@@ -548,3 +548,34 @@ func TestLoad_AWSOrganization(t *testing.T) {
 		t.Errorf("organization = %+v", cfg.Clouds.AWSOrganization)
 	}
 }
+
+func TestValidate_GCP(t *testing.T) {
+	cases := []struct {
+		name    string
+		gcp     []GCPAccount
+		wantErr string
+	}{
+		{"default project", []GCPAccount{{}}, ""},
+		{"projects and regions", []GCPAccount{{Project: "my-project", Regions: []string{"europe-west1", "us-central1"}}, {Project: "other-project-42"}}, ""},
+		{"bad project id", []GCPAccount{{Project: "My_Project"}}, `invalid project id "My_Project"`},
+		{"project twice", []GCPAccount{{Project: "my-project"}, {Project: "my-project"}}, "listed twice"},
+		{"two default entries", []GCPAccount{{}, {}}, "only one entry may omit project"},
+		{"zone instead of region", []GCPAccount{{Project: "my-project", Regions: []string{"europe-west1-b"}}}, "not a zone"},
+		{"credentials file", []GCPAccount{{Project: "my-project", CredentialsFile: "/keys/sa.json"}}, "credentials_file is not supported yet"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Clouds: CloudsConfig{GCP: tc.gcp}}
+			err := cfg.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate() = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Validate() = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

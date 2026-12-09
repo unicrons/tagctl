@@ -35,6 +35,7 @@
             "group": "Cloud Providers",
             "pages": [
               "providers/aws",
+              "providers/gcp",
               "providers/kubernetes"
             ]
           },

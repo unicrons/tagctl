@@ -54,7 +54,15 @@ clouds:
   #     namespaces: [app, backend]  # omitted: the whole cluster
   #     resource_types: [k8s_deployment, k8s_service]   # omitted: all but k8s_secret
 
-  # gcp and azure are reserved keys: accepted and ignored. Provider status:
+  # Google Cloud projects: labels are the tags. Credentials come from
+  # Application Default Credentials (gcloud auth application-default login,
+  # GOOGLE_APPLICATION_CREDENTIALS, the metadata server). docs/providers/gcp.mdx
+  # gcp:
+  #   - project: my-project
+  #     regions: [europe-west1]     # omitted: every region
+  #   - {}                          # the project of the credentials / GOOGLE_CLOUD_PROJECT
+
+  # azure is a reserved key: accepted and ignored. Provider status:
   # docs/development.mdx
 
 # Tag policy definition

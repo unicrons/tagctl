@@ -183,18 +183,22 @@ Scan cloud resources and report tag compliance.
 ```bash
 tagctl scan [flags]        # every configured provider
 tagctl scan aws [flags]    # AWS accounts only
+tagctl scan gcp [flags]    # Google Cloud projects only (alias: google)
 tagctl scan k8s [flags]    # Kubernetes clusters only (alias: kubernetes)
 ```
 
 ### Provider subcommands
 
-`tagctl scan aws` and `tagctl scan k8s` scan one provider and take only its
-flags: `scan aws` has the AWS identity flags (`--profile`, `--role`, …) and
-`--region`/`--exclude-region`; `scan k8s` has `--kubeconfig`, `--context`
-and `--namespace`. Every other flag below is shared. The entries of the
-other provider in `tagctl.yaml` are ignored, and the file needs no `clouds`
-section at all: without an AWS account, `scan aws` uses the SDK default chain;
-without a cluster, `scan k8s` uses the kubeconfig's current context. The
+`tagctl scan aws`, `tagctl scan gcp` and `tagctl scan k8s` scan one provider
+and take only its flags: `scan aws` has the AWS identity flags (`--profile`,
+`--role`, …) and `--region`/`--exclude-region`; `scan k8s` has
+`--kubeconfig`, `--context` and `--namespace`; `scan gcp` has none yet. Every
+other flag below is shared. The entries of the other providers in
+`tagctl.yaml` are ignored, and the file needs no `clouds` section at all:
+without an AWS account, `scan aws` uses the SDK default chain; without a
+project, `scan gcp` uses Application Default Credentials and their project
+(or `GOOGLE_CLOUD_PROJECT`); without a cluster, `scan k8s` uses the
+kubeconfig's current context. The
 policy, rules and `ignore` sections apply as usual.
 
 The provider flags still work on the bare `tagctl scan` and `tagctl apply`,
@@ -616,10 +620,11 @@ Apply the planned tag changes.
 ```bash
 tagctl apply [flags]        # the whole plan
 tagctl apply aws [flags]    # only the changes to AWS resources
+tagctl apply gcp [flags]    # only the changes to Google Cloud resources
 tagctl apply k8s [flags]    # only the changes to Kubernetes resources
 ```
 
-`apply aws` and `apply k8s` skip the changes of the other provider (counted
+`apply aws`, `apply gcp` and `apply k8s` skip the changes of the other providers (counted
 on stderr: `Skipping N change(s) for providers other than …`) and take only
 their provider's flags, as the [scan subcommands](#provider-subcommands) do.
 

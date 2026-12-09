@@ -10,12 +10,12 @@ icon: 'code'
 |----------|--------|---------|
 | **AWS** | Supported | 106 resource types, see [AWS provider](/providers/aws) |
 | **Kubernetes** | Supported | Pods, deployments, services, namespaces, config maps and (opt-in) secrets; labels are the tags. Label values cannot hold e-mail addresses, annotations are not read, and no other resource type is scanned. See [Kubernetes provider](/providers/kubernetes) |
-| **GCP** | Not started | `clouds.gcp` is a reserved config key with no provider behind it |
+| **GCP** | Started | Compute Engine instances; labels are the tags; Application Default Credentials. See [GCP provider](/providers/gcp) |
 | **Azure** | Not started | `clouds.azure` is a reserved config key with no provider behind it |
 
-`tagctl validate` counts a `gcp` or `azure` entry as a configured cloud, but
-every other command scans and applies only `clouds.aws` and
-`clouds.kubernetes`. A file with neither makes `scan` show demo data and
+`tagctl validate` counts an `azure` entry as a configured cloud, but every
+other command scans and applies only `clouds.aws`, `clouds.gcp` and
+`clouds.kubernetes`. A file with none of them makes `scan` show demo data and
 `apply` simulate its changes.
 
 Contributions are welcome. See [Roadmap](/roadmap#providers) for what is left.
