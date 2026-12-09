@@ -1246,6 +1246,9 @@ tagctl cost --trend
 
 # Fail when attribution is too low
 tagctl cost --fail-under 80
+
+# See what the report looks like, with demo figures and no AWS call
+tagctl cost --mock --trend
 ```
 
 ### Flags
@@ -1256,6 +1259,7 @@ tagctl cost --fail-under 80
 | `--tag <tag>` | Tag to report on (repeatable; defaults to the policy's required tags) |
 | `--trend` | Split the window into periods and estimate the next one, see [Trend](#trend) |
 | `--fail-under <pct>` | Exit `1` if any tag accounts for less than this share of spend |
+| `--mock` | Report on fixed demo figures instead of calling Cost Explorer: no AWS credentials needed and nothing billed. Works with `--days`, `--tag`, `--trend`, every `-o` format and `--fail-under`; the AWS credential flags are rejected. The tags still come from the policy or `--tag` |
 | `--profile <name>`, `-p` | AWS profile (defaults to the first configured account). Cost Explorer is always called through the partition's global region (`us-east-1` in the commercial partition) |
 | `--role <arn>` | IAM role to assume; `--external-id`, `--session-duration`, `--role-session-name`, `--mfa-serial` and `--mfa` refine it |
 | `--aws-retries-max-attempts <n>` | Attempts per AWS call, see [Retries](/credentials#retries) |
