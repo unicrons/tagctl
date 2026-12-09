@@ -323,5 +323,9 @@ func providerFrom(name string) string {
 	if short == "google" || short == "google-beta" {
 		return "gcp"
 	}
+	// Likewise "azure" for the azurerm provider.
+	if short == "azurerm" {
+		return "azure"
+	}
 	return short
 }

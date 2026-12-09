@@ -590,6 +590,51 @@ func TestValidate_GCPIdentity(t *testing.T) {
 	}
 }
 
+func TestValidate_Azure(t *testing.T) {
+	const sub = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+	cases := []struct {
+		name    string
+		azure   []AzureAccount
+		wantErr string
+	}{
+		{"subscription with scope", []AzureAccount{{Subscription: sub, Locations: []string{"westeurope", "eastus2"}, ResourceGroups: []string{"rg-web", "My_Group(1).x"}}}, ""},
+		{"default subscription", []AzureAccount{{}}, ""},
+		{"name instead of id", []AzureAccount{{Subscription: "Pay-As-You-Go"}}, "want a subscription id"},
+		{"twice, any case", []AzureAccount{{Subscription: sub}, {Subscription: strings.ToUpper(sub)}}, "listed twice"},
+		{"two defaults", []AzureAccount{{}, {}}, "only one entry may omit subscription"},
+		{"display name location", []AzureAccount{{Locations: []string{"West Europe"}}}, "invalid location"},
+		{"group ending in a dot", []AzureAccount{{ResourceGroups: []string{"rg."}}}, "invalid resource group"},
+		{"group with a slash", []AzureAccount{{ResourceGroups: []string{"rg/x"}}}, "invalid resource group"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Clouds: CloudsConfig{Azure: tc.azure}}
+			err := cfg.Validate()
+			if tc.wantErr == "" && err != nil {
+				t.Errorf("Validate() = %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("Validate() = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestLoad_Azure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tagctl.yaml")
+	content := "clouds:\n  azure:\n    - subscription: 0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0\n      locations: [westeurope]\n      resource_groups: [rg-web]\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Clouds.Azure) != 1 || cfg.Clouds.Azure[0].Locations[0] != "westeurope" || cfg.Clouds.Azure[0].ResourceGroups[0] != "rg-web" {
+		t.Errorf("clouds.azure = %+v", cfg.Clouds.Azure)
+	}
+}
+
 func TestValidate_GCPOrganization(t *testing.T) {
 	cases := []struct {
 		name    string

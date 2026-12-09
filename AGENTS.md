@@ -5,7 +5,7 @@ others) working on this project.
 
 ## Project Overview
 
-**tagctl** is a cloud resource tag compliance auditing, remediation planning, and enforcement CLI tool. It scans cloud resources (AWS, GCP and Kubernetes; `azure` is a reserved config key), evaluates them against tag policies defined in YAML, generates remediation plans, and can apply fixes.
+**tagctl** is a cloud resource tag compliance auditing, remediation planning, and enforcement CLI tool. It scans cloud resources (AWS, GCP, Azure and Kubernetes), evaluates them against tag policies defined in YAML, generates remediation plans, and can apply fixes.
 
 ## Tech Stack
 
@@ -167,7 +167,7 @@ filters the plan with `onlyProviderChanges` and reports the rest on stderr.
 On the bare `scan`/`apply` the provider flags are registered through
 `deprecateProviderFlags` (hidden, deprecation notice) for one release; `cost`
 is AWS only and keeps its flags. The bare commands take no arguments
-(`cobra.NoArgs`), so `scan azure` is a usage error.
+(`cobra.NoArgs`).
 
 ## GCP Provider
 
@@ -200,6 +200,26 @@ organization, `applyGCPOrganizationFlags` takes the GCP flags and
 `applyGCPFlags` is skipped. `scanPermissions`/`applyPermissions` must
 equal the custom roles in `permissions/gcp/`
 (`TestPermissionRoles_CoverProvider`). The CLI seam is `newGCPProvider`.
+
+## Azure Provider
+
+`internal/provider/azure` uses `armresources` (Azure SDK for Go) with
+`DefaultAzureCredential` (`newCredential` seam; `findCredentials` asks for a
+management token up front and reads the identity from its claims, unverified,
+for display). One ARM listing (`$expand=createdTime`) returns every resource
+type of the subscription with its tags, or of one resource group; resource
+groups come from `ResourceGroupsClient`. All of it sits behind `armAPI`:
+`restARM` implements it and is tested against an `httptest` TLS server
+(`localOptions` points the cloud configuration there), the provider is tested
+with `fakeARM`. Types map ARM types to Terraform `azurerm` names
+(`terraformTypes`, lowercase keys), else `azure_<namespace>_<type>` in snake
+case; `terraform.providerFrom` maps `azurerm` to `azure`. Writes go through the
+Tags API at the resource's ARM id: get, then `Merge` with only what changes,
+`Delete` with exact names and their values, and `Replace` with the whole set
+when a name changes case (Azure tag names are case-insensitive). `checkScope`
+refuses ids of another subscription. CLI flags live in
+`internal/cli/azure_flags.go` (`--subscription-id`, and `--location`/
+`--resource-group` on `scan azure` only). The CLI seam is `newAzureProvider`.
 
 ## Auth Check
 
