@@ -332,8 +332,10 @@ Credentials come from the AWS SDK default chain (environment, `~/.aws`
 profiles and SSO, web identity, container or instance role). An account entry
 selects a `profile` and can assume a `role_arn` on top; keys are never read from
 `tagctl.yaml`. `--profile` and `--role` (with `--external-id`,
-`--session-duration`, `--role-session-name`, `--mfa-serial`) do the same from
-the command line. The full reference lives on the
+`--session-duration`, `--role-session-name`, `--mfa-serial`, `--mfa`) on
+`tagctl scan aws`, `tagctl apply aws` and `tagctl cost` do the same from the
+command line. `tagctl scan aws` also runs without any AWS entry in the file,
+on the SDK default chain. The full reference lives on the
 [Credentials page](/credentials#aws-authentication).
 
 The regions to scan always come from `regions` or `--region`; the profile's

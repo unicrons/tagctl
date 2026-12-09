@@ -48,6 +48,7 @@ internal/
 │   ├── auth.go           # AWS auth flags shared by scan/apply/cost
 │   ├── targets.go        # Targets table (--quiet) printed before scan/apply
 │   ├── kubernetes_flags.go # --kubeconfig/--context/--namespace on scan/apply
+│   ├── provider_commands.go # scan aws|k8s, apply aws|k8s subcommands
 │   └── providers.go      # Provider initialization
 ├── config/config.go      # YAML config parsing and validation
 ├── demo/                 # Example data: scan.go (scan --mock, demo mode),
@@ -147,6 +148,22 @@ make check              # secrets + fmt + vet + build + test-short
 go test -v ./internal/engine/...
 go test -v -run TestEvaluate ./internal/engine/
 ```
+
+## Provider Subcommands
+
+`scan aws`, `scan k8s` (alias `kubernetes`), `apply aws` and `apply k8s` are
+built by `newProviderCommand` with the parent's shared flags (`addScanFlags`,
+`addApplyFlags`) plus their provider's (`addAWSAuthFlags` + `addRegionFlags`,
+`addKubernetesFlags`); the annotation `tagctl/provider` (`providerOf`) carries
+the selection into `runScan`/`runApply`. `loadConfigWithFlags` →
+`restrictToProvider` drops the other provider's entries, applies the flags the
+command has, then adds the default entry (SDK chain account, current-context
+cluster) when none is left, so no `clouds` section is needed. `apply <p>`
+filters the plan with `onlyProviderChanges` and reports the rest on stderr.
+On the bare `scan`/`apply` the provider flags are registered through
+`deprecateProviderFlags` (hidden, deprecation notice) for one release; `cost`
+is AWS only and keeps its flags. The bare commands take no arguments
+(`cobra.NoArgs`), so `scan gcp` is a usage error.
 
 ## Global Flags
 

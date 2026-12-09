@@ -130,21 +130,22 @@ tagctl apply    # patch the labels
 
 ### Command-line flags
 
-`scan` and `apply` take the same fields as flags, so a cluster can be checked
-without a `clouds.kubernetes` entry:
+`tagctl scan k8s` and `tagctl apply k8s` take the same fields as flags, so a
+cluster can be checked without a `clouds.kubernetes` entry, and without the
+AWS accounts of the file being scanned too:
 
 ```bash
 # The current context of the kubeconfig, every namespace
-tagctl scan --namespace app
+tagctl scan k8s --namespace app
 
 # One context, two namespaces
-tagctl scan --context prod --namespace app --namespace backend
+tagctl scan k8s --context prod --namespace app --namespace backend
 
 # Several contexts of another kubeconfig: one cluster each, named after the context
-tagctl scan --kubeconfig ~/.kube/eks --context prod,staging
+tagctl scan k8s --kubeconfig ~/.kube/eks --context prod,staging
 
 # From a pod
-tagctl scan --kubeconfig in-cluster
+tagctl scan k8s --kubeconfig in-cluster
 ```
 
 | Flag | Field | Notes |

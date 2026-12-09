@@ -82,6 +82,7 @@ go install github.com/unicrons/tagctl/cmd/tagctl@latest
 
 tagctl init        # scaffolds tagctl.yaml (--template finops, security or well-architected)
 tagctl scan        # audits the account and writes the reports
+                   # (tagctl scan aws / tagctl scan k8s: one provider only)
 tagctl plan        # proposes the tags to add
 tagctl apply       # writes them, after you confirm
 ```
