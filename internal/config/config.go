@@ -432,10 +432,60 @@ func (c *Config) validateGCP() error {
 	return nil
 }
 
-// AzureAccount represents an Azure subscription configuration.
+// AzureResourceGroup is the type of a resource group, named as in the
+// Terraform azurerm provider.
+const AzureResourceGroup = "azurerm_resource_group"
+
+// AzureAccount is one Azure subscription. Credentials come from the Azure
+// credential chain; none are read from this file.
 type AzureAccount struct {
-	// Subscription ID.
+	// Subscription is the subscription id (a GUID). Empty means the
+	// subscription in AZURE_SUBSCRIPTION_ID.
 	Subscription string `yaml:"subscription" mapstructure:"subscription"`
+
+	// Locations limits the scan to these locations (westeurope, eastus).
+	// Empty means every location. Resource groups are filtered by their own
+	// location.
+	Locations []string `yaml:"locations" mapstructure:"locations"`
+
+	// ResourceGroups limits the scan to these resource groups and what they
+	// hold. Empty means the whole subscription.
+	ResourceGroups []string `yaml:"resource_groups" mapstructure:"resource_groups"`
+}
+
+var (
+	azureSubscriptionPattern  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	azureLocationPattern      = regexp.MustCompile(`^[a-z][a-z0-9]{1,40}$`)
+	azureResourceGroupPattern = regexp.MustCompile(`^[-\w._()]{1,90}$`)
+)
+
+// validateAzure checks the clouds.azure entries.
+func (c *Config) validateAzure() error {
+	seen := map[string]bool{}
+	for i, acc := range c.Clouds.Azure {
+		if acc.Subscription != "" && !azureSubscriptionPattern.MatchString(acc.Subscription) {
+			return fmt.Errorf("azure[%d]: invalid subscription %q, want a subscription id (a GUID)", i, acc.Subscription)
+		}
+		key := strings.ToLower(acc.Subscription)
+		if seen[key] {
+			if acc.Subscription == "" {
+				return fmt.Errorf("azure[%d]: only one entry may omit subscription, since AZURE_SUBSCRIPTION_ID names a single subscription", i)
+			}
+			return fmt.Errorf("azure[%d]: subscription %q is listed twice", i, acc.Subscription)
+		}
+		seen[key] = true
+		for _, location := range acc.Locations {
+			if !azureLocationPattern.MatchString(location) {
+				return fmt.Errorf("azure[%d]: invalid location %q, want a location name such as westeurope (lowercase, no spaces)", i, location)
+			}
+		}
+		for _, group := range acc.ResourceGroups {
+			if !azureResourceGroupPattern.MatchString(group) || strings.HasSuffix(group, ".") {
+				return fmt.Errorf("azure[%d]: invalid resource group %q", i, group)
+			}
+		}
+	}
+	return nil
 }
 
 // PolicyConfig defines tag requirements.
@@ -682,6 +732,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateGCP(); err != nil {
+		return err
+	}
+	if err := c.validateAzure(); err != nil {
 		return err
 	}
 	if c.Clouds.GCPOrganization != nil {

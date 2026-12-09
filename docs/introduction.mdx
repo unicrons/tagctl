@@ -77,7 +77,14 @@ tagctl provides a declarative, policy-driven approach to tag management:
     icon="google"
     href="/providers/gcp"
   >
-    39 resource types, labels as tags. Azure is not started
+    39 resource types, labels as tags
+  </Card>
+  <Card
+    title="Azure"
+    icon="microsoft"
+    href="/providers/azure"
+  >
+    Every resource type Resource Manager lists, and resource groups
   </Card>
 </CardGroup>
 
@@ -144,7 +151,8 @@ hold every string a cloud tag can; see the
 [Kubernetes provider](/providers/kubernetes#limits) page.
 
 It has started on **GCP**: 39 resource types found with Cloud Asset Inventory, with labels as the tags
-(see the [GCP provider](/providers/gcp)). Azure is not started. See
+(see the [GCP provider](/providers/gcp)), and on **Azure**: every resource type Resource Manager
+lists, through the Tags API (see the [Azure provider](/providers/azure)). See
 [provider status](/development#provider-status).
 
 ## Key Features
