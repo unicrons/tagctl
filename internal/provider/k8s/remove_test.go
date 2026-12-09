@@ -72,7 +72,7 @@ func TestRemoveTags_Errors(t *testing.T) {
 		t.Error("RemoveTags() with a malformed ID = nil, want an error")
 	}
 	var unsupported *UnsupportedResourceError
-	if err := p.RemoveTags(ctx, types.Resource{ID: "k8s_job/default/web"}, []string{"Env"}); !errors.As(err, &unsupported) {
+	if err := p.RemoveTags(ctx, types.Resource{ID: "k8s_ingress/default/web"}, []string{"Env"}); !errors.As(err, &unsupported) {
 		t.Errorf("RemoveTags() on an unsupported type = %v, want UnsupportedResourceError", err)
 	}
 	if err := p.RemoveTags(ctx, types.Resource{ID: "k8s_pod/default/missing"}, []string{"Env"}); err == nil {

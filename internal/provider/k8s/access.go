@@ -16,14 +16,24 @@ type apiResource struct {
 	group, resource string
 }
 
+// API groups of the workload types.
+const (
+	groupApps  = "apps"
+	groupBatch = "batch"
+)
+
 // apiResources maps every resource type to what RBAC rules name.
 var apiResources = map[string]apiResource{
-	ResourceTypePod:        {"", "pods"},
-	ResourceTypeDeployment: {"apps", "deployments"},
-	ResourceTypeService:    {"", "services"},
-	ResourceTypeNamespace:  {"", "namespaces"},
-	ResourceTypeConfigMap:  {"", "configmaps"},
-	ResourceTypeSecret:     {"", "secrets"},
+	ResourceTypePod:         {"", "pods"},
+	ResourceTypeDeployment:  {groupApps, "deployments"},
+	ResourceTypeService:     {"", "services"},
+	ResourceTypeNamespace:   {"", "namespaces"},
+	ResourceTypeConfigMap:   {"", "configmaps"},
+	ResourceTypeSecret:      {"", "secrets"},
+	ResourceTypeStatefulSet: {groupApps, "statefulsets"},
+	ResourceTypeDaemonSet:   {groupApps, "daemonsets"},
+	ResourceTypeJob:         {groupBatch, "jobs"},
+	ResourceTypeCronJob:     {groupBatch, "cronjobs"},
 }
 
 // accessCheck is one question asked of the API server.
