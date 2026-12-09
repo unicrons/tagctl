@@ -470,6 +470,21 @@ ignore:
 Tag keys and values are compared exactly, case included: `ManagedBy` does not
 match a `managedby` tag.
 
+## Section: `cost`
+
+Where `tagctl cost` reads spend outside AWS, which needs no setting here.
+
+```yaml
+cost:
+  gcp:
+    # Cloud Billing standard usage cost export, as project.dataset.table
+    billing_table: billing-prj.billing.gcp_billing_export_v1_01ABCD_234EFG_56789H
+```
+
+| Field | Description |
+|-------|-------------|
+| `gcp.billing_table` | The export table `tagctl cost gcp` queries. `--billing-table` overrides it |
+
 ## Environment Variables
 
 Values in the file are **not** expanded: `${AWS_ACCESS_KEY_ID}` is passed to AWS

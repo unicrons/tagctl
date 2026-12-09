@@ -1282,8 +1282,12 @@ The build fails only when something got worse than the committed baseline.
 
 ## tagctl cost
 
-Joins your tag policy with AWS Cost Explorer and answers the question that gets
+Joins your tag policy with the cloud's billing data and answers the question that gets
 tagging work funded: **how much of this bill cannot be attributed to anyone?**
+
+`tagctl cost` (or `tagctl cost aws`) reads AWS Cost Explorer; `tagctl cost gcp`
+reads the [Cloud Billing export](#gcp-cloud-billing-export). The flags below apply to
+every cloud; the credential flags are each cloud's own.
 
 Cost allocation tags are not retroactive. Spend that landed on an untagged
 resource can never be assigned to a team, however diligently you tag afterwards.
@@ -1471,6 +1475,39 @@ That empty group is the unattributed figure.
 Every tag is measured over the same total spend, so the totals are not summed
 across tags: `owner` at 90% and `cost-center` at 20% describe the same bill from
 two angles.
+
+### GCP: Cloud Billing export
+
+`tagctl cost gcp` reads the Cloud Billing **standard usage cost export** in
+BigQuery: per required tag, the spend its label does and does not account for,
+net of credits, across every project of the billing account.
+
+```bash
+tagctl cost gcp --billing-table billing-prj.billing.gcp_billing_export_v1_01ABCD_234EFG_56789H
+tagctl cost gcp --days 90 --trend
+```
+
+```yaml
+cost:
+  gcp:
+    billing_table: billing-prj.billing.gcp_billing_export_v1_01ABCD_234EFG_56789H
+```
+
+| Flag | Description |
+|------|-------------|
+| `--billing-table <project.dataset.table>` | The export table (default: `cost.gcp.billing_table`) |
+| `--project-id <id>` | Project the query runs in, as a BigQuery job (default: the first `clouds.gcp` entry, else the credentials' project) |
+| `--credentials-file`, `--impersonate-service-account` | Identity, as on [`scan gcp`](/providers/gcp) |
+
+- **Enable the export first** (Billing > Billing export > BigQuery export). It
+  holds spend only from the day it was turned on, and fills in over the next
+  hours.
+- **Permissions.** `roles/bigquery.jobUser` on the project the query runs in, and
+  `roles/bigquery.dataViewer` on the export dataset.
+- **Cost.** One query per tag, each scanning the export table over the window.
+  BigQuery bills the bytes scanned; on most billing accounts that is cents.
+- **Labels are not retroactive either.** The export records the labels a resource
+  carried when the usage happened.
 
 ## tagctl terraform
 
