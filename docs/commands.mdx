@@ -1467,6 +1467,30 @@ owner,2026-01-31,2026-02-07,actual,6550.00,450.00,93.6,USD
 owner,2026-02-07,2026-02-14,estimate,,600.00,,USD
 ```
 
+### Azure: Cost Management
+
+`tagctl cost azure` (alias `az`) reads the actual cost from the Azure Cost
+Management query API: per required tag, the cost it does and does not account
+for, per value and, with `--trend`, per period. The flags above apply.
+
+```bash
+tagctl cost azure
+tagctl cost azure --scope /providers/Microsoft.Management/managementGroups/platform --trend
+```
+
+| Flag | Description |
+|------|-------------|
+| `--scope <scope>` | `/subscriptions/<id>`, a resource group under it, a management group or a billing account (default: `cost.azure.scope`, else the subscription of the first `clouds.azure` entry) |
+| `--subscription-id <id>` | The subscription to report on when no scope is set |
+| `--az-cli-auth`, `--sp-env-auth`, `--browser-auth`, `--managed-identity-auth`, `--tenant-id` | Identity, as on [`scan azure`](/providers/azure) |
+
+- **Permissions.** Cost Management Reader (or Reader) at the scope.
+- **Tags as billed.** Cost Management records the tags a resource carried when
+  the cost was incurred. With tag inheritance turned on in Cost Management, those
+  of its resource group and subscription count too.
+- **Throttling.** Cost Management allows a few queries per minute per scope. Each
+  tag is one query (more for long, paged results), and throttled calls are retried.
+
 ### How the numbers are derived
 
 Cost Explorer groups spend by tag key and returns one group per value, plus a
