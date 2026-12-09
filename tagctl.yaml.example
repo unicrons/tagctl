@@ -60,6 +60,9 @@ clouds:
   # gcp:
   #   - project: my-project
   #     regions: [europe-west1]     # omitted: every region
+  #   - project: other-project
+  #     impersonate_service_account: tagctl-scan@other-project.iam.gserviceaccount.com
+  #     # credentials_file: ~/keys/tagctl-scan.json   # or a service account key
   #   - {}                          # the project of the credentials / GOOGLE_CLOUD_PROJECT
 
   # azure is a reserved key: accepted and ignored. Provider status:

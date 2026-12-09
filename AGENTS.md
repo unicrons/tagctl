@@ -181,7 +181,15 @@ with the label fingerprint (get, merge, validate, setLabels, wait for the
 operation); bucket labels are patched key by key with an
 `ifMetagenerationMatch` precondition. Types use the Terraform names
 (`google_compute_instance`, `google_compute_disk`, `google_storage_bucket`) and `terraform.providerFrom` maps
-`google`/`google-beta` to `gcp`. `scanPermissions`/`applyPermissions` must
+`google`/`google-beta` to `gcp`. `findCredentials(ctx, account)` resolves a
+`credentials_file` (service account keys only) or ADC, then wraps it with
+`impersonate.CredentialsTokenSource`; that package ignores
+`option.WithEndpoint`, so tests swap `impersonationOptions` for a transport
+that keeps the call on an `httptest` server. `CheckAccess` uses
+`projects.testIamPermissions` (`permissionTester`); `permissionTypes` must
+cover every role permission. CLI flags live in `internal/cli/gcp_flags.go`
+(`--project-id`, `--credentials-file`, `--impersonate-service-account`, and
+`--region` on `scan gcp` only, so an AWS `--region` never reaches GCP). `scanPermissions`/`applyPermissions` must
 equal the custom roles in `permissions/gcp/`
 (`TestPermissionRoles_CoverProvider`). The CLI seam is `newGCPProvider`.
 

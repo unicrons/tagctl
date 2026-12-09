@@ -102,8 +102,13 @@ var scanKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{p
 
 // scanGCPCmd scans the Google Cloud projects only.
 var scanGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Scan Google Cloud projects only", `  tagctl scan gcp
-  GOOGLE_CLOUD_PROJECT=my-project tagctl scan gcp`,
-	runScan, addScanFlags, func(*cobra.Command) {})
+  tagctl scan gcp --project-id my-project --project-id other-project --region europe-west1
+  tagctl scan gcp --project-id my-project --impersonate-service-account tagctl-scan@my-project.iam.gserviceaccount.com
+  tagctl scan gcp --credentials-file ~/keys/tagctl-scan.json`,
+	runScan, addScanFlags, func(cmd *cobra.Command) {
+		addGCPFlags(cmd)
+		addGCPRegionFlag(cmd)
+	})
 
 func init() {
 	scanCmd.Args = cobra.NoArgs

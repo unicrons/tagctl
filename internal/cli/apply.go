@@ -78,8 +78,8 @@ var applyKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{
 
 // applyGCPCmd applies the plan changes of Google Cloud resources only.
 var applyGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Apply the planned changes to Google Cloud resources only", `  tagctl apply gcp
-  tagctl apply gcp --plan tagctl-output/plan.json`,
-	runApply, addApplyFlags, func(*cobra.Command) {})
+  tagctl apply gcp --impersonate-service-account tagctl-apply@my-project.iam.gserviceaccount.com`,
+	runApply, addApplyFlags, addGCPFlags)
 
 func init() {
 	applyCmd.Args = cobra.NoArgs

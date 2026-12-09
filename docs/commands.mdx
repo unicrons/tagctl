@@ -192,7 +192,8 @@ tagctl scan k8s [flags]    # Kubernetes clusters only (alias: kubernetes)
 `tagctl scan aws`, `tagctl scan gcp` and `tagctl scan k8s` scan one provider
 and take only its flags: `scan aws` has the AWS identity flags (`--profile`,
 `--role`, …) and `--region`/`--exclude-region`; `scan k8s` has
-`--kubeconfig`, `--context` and `--namespace`; `scan gcp` has none yet. Every
+`--kubeconfig`, `--context` and `--namespace`; `scan gcp` has `--project-id`,
+`--credentials-file`, `--impersonate-service-account` and `--region`. Every
 other flag below is shared. The entries of the other providers in
 `tagctl.yaml` are ignored, and the file needs no `clouds` section at all:
 without an AWS account, `scan aws` uses the SDK default chain; without a
@@ -258,6 +259,22 @@ tagctl scan k8s --context prod --namespace app
 
 <ParamField path="--namespace" type="string[]" default="all namespaces">
   On `k8s`: Namespace(s) to scan; overrides `namespaces` of the single configured cluster
+</ParamField>
+
+<ParamField path="--project-id" type="string[]">
+  On `gcp` (`scan`, `apply`, `auth`): GCP project(s) to use instead of `clouds.gcp`; repeatable. Each takes the other settings of the only configured entry, if there is one; with several entries it is rejected
+</ParamField>
+
+<ParamField path="--credentials-file" type="string">
+  On `gcp`: service account key file to use instead of Application Default Credentials, on every project. Only `service_account` keys are taken; point `GOOGLE_APPLICATION_CREDENTIALS` at other credential files
+</ParamField>
+
+<ParamField path="--impersonate-service-account" type="string">
+  On `gcp`: service account e-mail to act as, on every project. The base identity needs `roles/iam.serviceAccountTokenCreator` on it
+</ParamField>
+
+<ParamField path="--region" type="string[]" default="every region">
+  On `scan gcp`: GCP region(s) to scan (`europe-west1`, not a zone); overrides `regions` of every project
 </ParamField>
 
 <ParamField path="--quiet, -q" type="boolean" default="false">
@@ -1081,6 +1098,7 @@ kubernetes prod-eks
 | Provider | What is checked |
 |---|---|
 | AWS | Every action of the shipped `TagctlScan` policy, plus `TagctlApply` with `--apply`, evaluated with `iam:SimulatePrincipalPolicy` against the role tagctl assumes, the role behind an assumed-role session (its path read with `iam:GetRole`) or the IAM user. Scoped apply actions are simulated on the ARN patterns the policy grants them on. The action list is read from the policy files in `permissions/aws/`, the same ones the CloudFormation templates are rendered from |
+| GCP | `projects.testIamPermissions` on the project with every permission of the shipped `tagctlScan` role, plus `tagctlApply` with `--apply` (the list in `permissions/gcp/`). Grants inherited from folders and the organization count; resource-level grants, IAM conditions and deny policies do not. Needs no permission of its own, but the Cloud Resource Manager API must be enabled |
 | Kubernetes | One `SelfSubjectAccessReview` per resource type and namespace (cluster-wide without `namespaces`): `list`, `get` on each configured namespace, and `patch` with `--apply`. The output names each denial as `kubectl auth can-i` takes it |
 
 The `impact` lines translate denials: a read action skips the resources of
