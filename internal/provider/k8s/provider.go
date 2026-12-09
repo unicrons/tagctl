@@ -344,3 +344,26 @@ type UnsupportedResourceError struct {
 func (e *UnsupportedResourceError) Error() string {
 	return "unsupported resource type: " + e.ResourceType
 }
+
+// CurrentContext returns the context a kubeconfig selects when none is named:
+// its current-context, read with the loading rules New uses (an explicit path,
+// then KUBECONFIG, then ~/.kube/config). The in-cluster kubeconfig has no
+// contexts and returns "in-cluster".
+func CurrentContext(kubeconfig string) (string, error) {
+	if kubeconfig == inClusterKubeconfig {
+		return inClusterKubeconfig, nil
+	}
+	loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
+	if kubeconfig != "" {
+		loadingRules.ExplicitPath = expandHome(kubeconfig)
+	}
+	raw, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loadingRules, &clientcmd.ConfigOverrides{}).RawConfig()
+	if err != nil {
+		return "", provider.NewProviderError(providerName, "load_kubeconfig", kubeconfig, err)
+	}
+	if raw.CurrentContext == "" {
+		return "", provider.NewProviderError(providerName, "load_kubeconfig", kubeconfig,
+			errors.New("the kubeconfig has no current-context; name one with --context"))
+	}
+	return raw.CurrentContext, nil
+}

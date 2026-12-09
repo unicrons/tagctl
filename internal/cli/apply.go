@@ -58,7 +58,10 @@ Examples:
 
   # Apply with a different profile or an assumed role
   tagctl apply --profile production
-  tagctl apply --role arn:aws:iam::123456789012:role/TagWriter`,
+  tagctl apply --role arn:aws:iam::123456789012:role/TagWriter
+
+  # Apply to the cluster of a kubeconfig context
+  tagctl apply --context prod`,
 	RunE: runApply,
 }
 
@@ -70,6 +73,7 @@ func init() {
 	applyCmd.Flags().Bool("mock", false, "use mock applier for demonstration")
 	applyCmd.Flags().Bool(allowRemovalsFlag, false, "remove the tags the plan removes (skipped by default)")
 	addAWSAuthFlags(applyCmd)
+	addKubernetesFlags(applyCmd)
 	addQuietFlag(applyCmd)
 }
 
@@ -130,7 +134,7 @@ func runApply(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	cfg, err := loadConfigWithAuthFlags(cmd)
+	cfg, err := loadConfigWithFlags(cmd)
 	if err != nil {
 		return err
 	}
@@ -202,18 +206,6 @@ func checkInteractive(interactive, autoApprove bool) error {
 		return errors.New("--interactive needs a terminal on stdin; use --auto-approve to apply without prompts")
 	}
 	return nil
-}
-
-// loadConfigWithAuthFlags loads the config and applies the AWS auth flags of cmd to it.
-func loadConfigWithAuthFlags(cmd *cobra.Command) (*config.Config, error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return nil, fmt.Errorf("failed to load config: %w", err)
-	}
-	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
-		return nil, err
-	}
-	return cfg, nil
 }
 
 // approvePlan returns the changes the operator approved: all of them with
