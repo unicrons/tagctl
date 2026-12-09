@@ -74,6 +74,47 @@ gcloud auth application-default login
 GOOGLE_CLOUD_PROJECT=my-project tagctl scan gcp
 ```
 
+## Every project of an organization or folder
+
+tagctl can find the projects itself. It lists the active projects below an organization or a folder,
+nested folders included, and scans each with the same credentials:
+
+```bash
+tagctl scan gcp --organization-id 123456789012 \
+  --impersonate-service-account tagctl-scan@ops-project.iam.gserviceaccount.com
+tagctl scan gcp --folder-id 456789 --exclude-folder 999 --exclude-project legacy-project
+```
+
+Or once, in `tagctl.yaml`:
+
+```yaml
+clouds:
+  gcp_organization:
+    organization_id: "123456789012"   # or folder_id
+    impersonate_service_account: tagctl-scan@ops-project.iam.gserviceaccount.com
+    exclude_folders: ["456789"]        # sandboxes, nested folders included
+    exclude_projects: [legacy-project]
+    regions: [europe-west1]
+```
+
+- **Which projects:** every `ACTIVE` project below `organization_id` or `folder_id` (set exactly
+  one, numeric ids). `--project-id` / `projects` keeps only some; `--exclude-project` /
+  `exclude_projects` and `--exclude-folder` / `exclude_folders` (with every folder below it, which is
+  not even listed) leave some out. A project `clouds.gcp` already lists keeps its own entry.
+- **Credentials:** `credentials_file`, `impersonate_service_account` and `regions` (or their flags)
+  apply to the listing and to every project. With a `gcp_organization`, the GCP flags describe it,
+  not the `clouds.gcp` entries.
+- **Permissions:** the identity needs the `tagctl-discovery-role.yaml` permissions
+  (`resourcemanager.projects.list`, `resourcemanager.folders.list`) on the organization or folder,
+  and `tagctlScan` in every project; granting `tagctlScan` on the organization covers both levels
+  of inheritance.
+- **A project that cannot be reached** (API disabled, no grant) does not stop the scan: it is listed
+  as `unreachable` in the targets table, the scan is partial (exit 2, or 0 with `--allow-partial`)
+  and its error names the project.
+- **Concurrency:** at most 8 projects are connected and 4 scanned at once.
+- **apply** only connects to the projects the plan writes to, and `auth check` reports every
+  project.
+
 ## Authentication
 
 One mode per project entry, as a config key or a flag on `scan gcp`, `apply gcp` and `auth`:
@@ -128,6 +169,7 @@ the organization, but not grants on a single resource, IAM conditions or deny po
 | Role file | Permissions | For |
 |---|---|---|
 | `tagctl-scan-role.yaml` | `compute.instances.list`, `compute.disks.list`, `storage.buckets.list` | `scan` |
+| `tagctl-discovery-role.yaml` | `resourcemanager.projects.list`, `resourcemanager.folders.list` | `gcp_organization`, on the organization or folder |
 | `tagctl-apply-role.yaml` | `compute.instances.get`, `compute.instances.setLabels`, `compute.disks.get`, `compute.disks.setLabels`, `compute.zoneOperations.get`, `compute.regionOperations.get`, `storage.buckets.get`, `storage.buckets.update` | `apply` |
 
 ```bash

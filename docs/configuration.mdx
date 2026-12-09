@@ -206,6 +206,36 @@ clouds:
       regions: [europe-west1]   # omitted: every region
 ```
 
+### GCP Organization
+
+`clouds.gcp_organization` scans every active project below an organization or
+folder, alongside `clouds.gcp`. See
+[Every project of an organization or folder](/providers/gcp#every-project-of-an-organization-or-folder).
+
+```yaml
+clouds:
+  gcp_organization:
+    organization_id: "123456789012"   # or folder_id
+    impersonate_service_account: tagctl-scan@ops-project.iam.gserviceaccount.com
+    exclude_folders: ["456789"]        # sandboxes, nested folders included
+    exclude_projects: [legacy-project]
+    regions: [europe-west1]
+```
+
+<ParamField path="organization_id, folder_id" type="string" required>
+  Numeric id of the organization or folder to start from; set exactly one.
+  `--organization-id` / `--folder-id` set it from the command line.
+</ParamField>
+
+<ParamField path="projects, exclude_projects, exclude_folders" type="string[]">
+  Only these project ids; leave these out; leave out every project below these
+  folders (numeric ids). `--project-id` replaces `projects`,
+  `--exclude-project` and `--exclude-folder` add to the others.
+</ParamField>
+
+`credentials_file`, `impersonate_service_account` and `regions` mean what they
+mean on a `clouds.gcp` entry and apply to every project.
+
 ## Section: `policy`
 
 Defines tag requirements for compliance.

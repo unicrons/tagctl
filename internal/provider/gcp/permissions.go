@@ -10,6 +10,13 @@ var (
 		"storage.buckets.list",
 	}
 
+	// discoveryPermissions list the projects and folders below an
+	// organization or folder; they are granted there, not in a project.
+	discoveryPermissions = []string{
+		"resourcemanager.folders.list",
+		"resourcemanager.projects.list",
+	}
+
 	// applyPermissions read the current labels and fingerprint, write
 	// them, and wait for the operation.
 	applyPermissions = []string{

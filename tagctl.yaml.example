@@ -65,6 +65,16 @@ clouds:
   #     # credentials_file: ~/keys/tagctl-scan.json   # or a service account key
   #   - {}                          # the project of the credentials / GOOGLE_CLOUD_PROJECT
 
+  # Every active project below a GCP organization or folder, without listing
+  # them. Needs resourcemanager.projects.list and .folders.list there
+  # (permissions/gcp/tagctl-discovery-role.yaml).
+  # gcp_organization:
+  #   organization_id: "123456789012"   # or folder_id
+  #   impersonate_service_account: tagctl-scan@ops-project.iam.gserviceaccount.com
+  #   exclude_folders: ["456789"]
+  #   exclude_projects: [legacy-project]
+  #   # projects: [prod-api]            # or only these
+
   # azure is a reserved key: accepted and ignored. Provider status:
   # docs/development.mdx
 
