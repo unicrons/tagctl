@@ -48,6 +48,17 @@ clouds:
   `CLOUDSDK_CORE_PROJECT` (gcloud's default project). Only one entry may omit it.
 </ParamField>
 
+<ParamField path="credentials_file" type="string">
+  Path of a service account key file, used instead of Application Default Credentials. The key
+  stays in its file; only `service_account` keys are taken (point `GOOGLE_APPLICATION_CREDENTIALS`
+  at other credential files).
+</ParamField>
+
+<ParamField path="impersonate_service_account" type="string">
+  E-mail of a service account to act as, with the base credentials (ADC or `credentials_file`).
+  The base identity needs `roles/iam.serviceAccountTokenCreator` on it.
+</ParamField>
+
 <ParamField path="regions" type="string[]">
   Regions to scan (`europe-west1`, not a zone). A zonal resource is kept when its zone is in one
   of them, a bucket when its location is one of them: a multi-region (`eu`, `us`) or dual-region
@@ -65,7 +76,28 @@ GOOGLE_CLOUD_PROJECT=my-project tagctl scan gcp
 
 ## Authentication
 
-tagctl uses **Application Default Credentials**, in the order the Google client libraries do:
+One mode per project entry, as a config key or a flag on `scan gcp`, `apply gcp` and `auth`:
+
+| Mode | Config | Flag | Identity |
+|---|---|---|---|
+| Application Default Credentials | *(default)* | *(default)* | below |
+| Service account key file | `credentials_file` | `--credentials-file` | the key's service account |
+| Impersonation | `impersonate_service_account` | `--impersonate-service-account` | that service account, with the base credentials of one of the modes above |
+
+`--project-id` picks the projects (repeatable) and `--region` the regions of `scan gcp`:
+
+```bash
+tagctl scan gcp --project-id my-project --project-id other-project --region europe-west1
+tagctl scan gcp --project-id my-project \
+  --impersonate-service-account tagctl-scan@my-project.iam.gserviceaccount.com
+tagctl apply gcp --impersonate-service-account tagctl-apply@my-project.iam.gserviceaccount.com
+```
+
+Impersonation is the GCP counterpart of assuming a role on AWS: the scan and apply service
+accounts hold the custom roles, and people or CI only hold `roles/iam.serviceAccountTokenCreator`
+on them. No key to rotate.
+
+**Application Default Credentials** are resolved in the order the Google client libraries use:
 
 1. The JSON file in `GOOGLE_APPLICATION_CREDENTIALS` (a service account key, a workload identity
    federation configuration or an impersonation configuration).
@@ -76,6 +108,18 @@ tagctl uses **Application Default Credentials**, in the order the Google client 
 No credential is ever read from `tagctl.yaml`. The [targets table](/commands#targets-table) shows
 the identity and where it came from (`gcloud adc`, `service account key`, `metadata server`, …)
 before anything is read. See [GCP credentials](/credentials#gcp-authentication).
+
+## Checking access
+
+```bash
+tagctl auth check --project-id my-project            # the scan role
+tagctl auth check --project-id my-project --apply    # and the apply role
+```
+
+`auth check` resolves the credentials exactly as `scan` does, then asks the project with
+`projects.testIamPermissions` which of the roles' permissions the identity holds, and says what a
+denial costs (`scan skips: google_storage_bucket`). It counts grants inherited from the folder and
+the organization, but not grants on a single resource, IAM conditions or deny policies.
 
 ## Required Permissions
 

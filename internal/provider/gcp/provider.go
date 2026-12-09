@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	crm "google.golang.org/api/cloudresourcemanager/v3"
 	compute "google.golang.org/api/compute/v1"
 	"google.golang.org/api/option"
 	storage "google.golang.org/api/storage/v1"
@@ -44,6 +45,9 @@ type Provider struct {
 	compute computeAPI
 	storage storageAPI
 
+	// permissions backs CheckAccess.
+	permissions permissionTester
+
 	// identity and via describe the credentials in use, for Target.
 	identity string
 	via      string
@@ -51,7 +55,7 @@ type Provider struct {
 
 // New connects to one project with Application Default Credentials.
 func New(ctx context.Context, account config.GCPAccount) (*Provider, error) {
-	creds, err := findCredentials(ctx)
+	creds, err := findCredentials(ctx, account)
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +74,12 @@ func New(ctx context.Context, account config.GCPAccount) (*Provider, error) {
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "create_storage_client", project, err)
 	}
+	crmSvc, err := crm.NewService(ctx, opts...)
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "create_resource_manager_client", project, err)
+	}
 	p := NewWithClients(project, account.Regions, restCompute{svc: computeSvc}, restStorage{svc: storageSvc})
+	p.permissions = restResourceManager{svc: crmSvc}
 	p.identity, p.via = creds.identity, creds.via
 	log.Info("GCP: Connected to project %s as %s (%s)", project, creds.identity, creds.via)
 	return p, nil

@@ -73,6 +73,7 @@ func init() {
 	for _, cmd := range []*cobra.Command{authCheckCmd, authWhoamiCmd} {
 		addAWSAuthFlags(cmd)
 		addOrganizationFlags(cmd)
+		addGCPFlags(cmd)
 		addKubernetesFlags(cmd)
 	}
 	authCmd.AddCommand(authCheckCmd, authWhoamiCmd)

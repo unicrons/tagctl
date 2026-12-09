@@ -109,9 +109,9 @@ The CLI runs AWS and Kubernetes today. The state of each provider is in the
   values labels cannot hold.
 - **GCP**: started. `scan`, `plan` and `apply` cover Compute Engine
   instances and disks and Cloud Storage buckets with Application Default
-  Credentials. What is left is more resource types (GKE, Cloud SQL, Pub/Sub),
-  explicit authentication modes and project discovery from a folder or
-  organization.
+  Credentials, a service account key or impersonation, and `auth check`. What
+  is left is more resource types (GKE, Cloud SQL, Pub/Sub) and project
+  discovery from a folder or organization.
 - **Azure**: not started. `clouds.azure` is a reserved config key. The evaluator, planner and report writers are
   cloud-agnostic, so a new provider implements `ListResources` and `ApplyTags`
   and inherits the rest.
