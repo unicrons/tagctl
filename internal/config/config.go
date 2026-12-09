@@ -86,6 +86,11 @@ type KubernetesCluster struct {
 
 	// ResourceTypes to scan. Empty list means KubernetesDefaultResourceTypes.
 	ResourceTypes []string `yaml:"resource_types" mapstructure:"resource_types"`
+
+	// Annotations makes annotations a second tag source: they are read next
+	// to labels (a label wins on the same key), and apply writes a tag as an
+	// annotation when its value is not a valid label value.
+	Annotations bool `yaml:"annotations" mapstructure:"annotations"`
 }
 
 // Kubernetes resource types accepted in resource_types.

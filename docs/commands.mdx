@@ -263,6 +263,10 @@ tagctl scan k8s --context prod --namespace app
   On `k8s`: Namespace(s) to scan; overrides `namespaces` of the single configured cluster
 </ParamField>
 
+<ParamField path="--annotations" type="boolean" default="false">
+  On `k8s`: read annotations as tags and write values labels cannot hold as annotations, on every cluster. Sets `annotations: true`; see [Annotations](/providers/kubernetes#annotations)
+</ParamField>
+
 <ParamField path="--project-id" type="string[]">
   On `gcp` (`scan`, `apply`, `auth`): GCP project(s) to use instead of `clouds.gcp`; repeatable. Each takes the other settings of the only configured entry, if there is one; with several entries it is rejected
 </ParamField>
@@ -746,6 +750,10 @@ without them the removals fail and the additions are still applied.
 
 <ParamField path="--namespace" type="string[]" default="all namespaces">
   On `k8s`: Namespace(s) to scan; overrides `namespaces` of the single configured cluster
+</ParamField>
+
+<ParamField path="--annotations" type="boolean" default="false">
+  On `k8s`: read annotations as tags and write values labels cannot hold as annotations, on every cluster. Sets `annotations: true`; see [Annotations](/providers/kubernetes#annotations)
 </ParamField>
 
 <ParamField path="--quiet, -q" type="boolean" default="false">

@@ -484,7 +484,11 @@ a scan file counts resources but has neither (written before the inventory).
   what was listed, so an unreachable cluster is a partial scan. `ApplyTags`
   runs `validateLabels` (label key and value syntax) before the merge patch and
   fails the resource without an API call: an e-mail is not a valid label
-  value. Annotations are not read or written. `resource_types` is checked
+  value. With `annotations: true` (`--annotations`) `tagsOf` adds the
+  non-system annotations (`systemAnnotation`; a label wins on the same key),
+  and `tagPatch` writes a valid label value as a label and anything else as an
+  annotation, nulling the key in the other place in the same merge patch
+  (`buildMetadataPatch`); `RemoveTags` nulls both. `resource_types` is checked
   against `config.KubernetesResourceTypes` (the single source; the k8s
   constants alias it). `--kubeconfig`, `--context` and `--namespace`
   (`internal/cli/kubernetes_flags.go`, applied by `loadConfigWithFlags` on

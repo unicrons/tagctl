@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	flagKubeconfig = "kubeconfig"
-	flagContext    = "context"
-	flagNamespace  = "namespace"
+	flagKubeconfig  = "kubeconfig"
+	flagContext     = "context"
+	flagNamespace   = "namespace"
+	flagAnnotations = "annotations"
 )
 
 // kubeconfigCurrentContext names the default context of a kubeconfig; tests
@@ -25,6 +26,9 @@ type kubernetesFlags struct {
 	kubeconfig string
 	contexts   []string
 	namespaces []string
+
+	// annotations turns on annotations as a second tag source.
+	annotations bool
 }
 
 func (f kubernetesFlags) set() bool {
@@ -38,6 +42,7 @@ func addKubernetesFlags(cmd *cobra.Command) {
 	f.String(flagKubeconfig, "", `kubeconfig file, or "in-cluster" (default: KUBECONFIG, then ~/.kube/config)`)
 	f.StringSlice(flagContext, nil, "kubeconfig context(s) to use; several scan one cluster each (default: the current context)")
 	f.StringSlice(flagNamespace, nil, "namespace(s) to scan (default: all namespaces)")
+	f.Bool(flagAnnotations, false, "also read annotations as tags, and write values labels cannot hold as annotations, on every cluster")
 }
 
 // readKubernetesFlags returns the cluster fields set through flags.
@@ -47,6 +52,7 @@ func readKubernetesFlags(cmd *cobra.Command) kubernetesFlags {
 	flags.kubeconfig, _ = f.GetString(flagKubeconfig)
 	flags.contexts, _ = f.GetStringSlice(flagContext)
 	flags.namespaces, _ = f.GetStringSlice(flagNamespace)
+	flags.annotations, _ = f.GetBool(flagAnnotations)
 	// An unset slice flag reads back empty, not nil; nil keeps "all namespaces"
 	// identical to a config without the key.
 	if len(flags.namespaces) == 0 {
@@ -60,7 +66,22 @@ func readKubernetesFlags(cmd *cobra.Command) kubernetesFlags {
 // after it, or one for the kubeconfig's current context.
 func applyKubernetesFlags(cfg *config.Config, flags kubernetesFlags) error {
 	if !flags.set() {
-		return nil
+		if !flags.annotations {
+			return nil
+		}
+		// --annotations alone turns them on for every configured cluster,
+		// or for the current context when none is configured.
+		if len(cfg.Clouds.Kubernetes) == 0 {
+			clusters, err := clustersFromFlags(flags)
+			if err != nil {
+				return err
+			}
+			cfg.Clouds.Kubernetes = clusters
+		}
+		for i := range cfg.Clouds.Kubernetes {
+			cfg.Clouds.Kubernetes[i].Annotations = true
+		}
+		return cfg.Validate()
 	}
 
 	switch configured := len(cfg.Clouds.Kubernetes); {
@@ -82,6 +103,7 @@ func applyKubernetesFlags(cfg *config.Config, flags kubernetesFlags) error {
 		if len(flags.namespaces) > 0 {
 			cluster.Namespaces = flags.namespaces
 		}
+		cluster.Annotations = cluster.Annotations || flags.annotations
 	default:
 		clusters, err := clustersFromFlags(flags)
 		if err != nil {
@@ -109,7 +131,7 @@ func clustersFromFlags(flags kubernetesFlags) ([]config.KubernetesCluster, error
 		if name == "" {
 			return nil, errors.New("--" + flagContext + " cannot be empty")
 		}
-		cluster := config.KubernetesCluster{Name: name, Kubeconfig: flags.kubeconfig, Namespaces: flags.namespaces}
+		cluster := config.KubernetesCluster{Name: name, Kubeconfig: flags.kubeconfig, Namespaces: flags.namespaces, Annotations: flags.annotations}
 		if flags.kubeconfig != k8sInCluster {
 			cluster.Context = name
 		}
