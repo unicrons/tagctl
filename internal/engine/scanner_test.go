@@ -3,7 +3,9 @@ package engine
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/provider"
@@ -88,5 +90,43 @@ func TestRealScanner_ReturnsContextErrorWhenCancelled(t *testing.T) {
 	}
 	if result != nil {
 		t.Errorf("Scan() result = %+v, want nil for a cancelled scan", result)
+	}
+}
+
+// countingProvider records how many ListResources calls run at once.
+type countingProvider struct {
+	running, peak *atomic.Int32
+}
+
+func (p countingProvider) Name() string { return "aws" }
+func (p countingProvider) ListResources(context.Context) ([]types.Resource, error) {
+	n := p.running.Add(1)
+	for {
+		peak := p.peak.Load()
+		if n <= peak || p.peak.CompareAndSwap(peak, n) {
+			break
+		}
+	}
+	time.Sleep(10 * time.Millisecond)
+	p.running.Add(-1)
+	return nil, nil
+}
+func (p countingProvider) ApplyTags(context.Context, string, map[string]string) error { return nil }
+
+func TestRealScanner_BoundsConcurrentProviders(t *testing.T) {
+	var running, peak atomic.Int32
+	providers := make([]provider.Provider, 3*MaxConcurrentProviders)
+	for i := range providers {
+		providers[i] = countingProvider{running: &running, peak: &peak}
+	}
+	scanner, err := NewScanner(providers, config.PolicyConfig{}, config.IgnoreConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = scanner.Scan(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := peak.Load(); got > MaxConcurrentProviders || got < 2 {
+		t.Errorf("peak concurrent providers = %d, want between 2 and %d", got, MaxConcurrentProviders)
 	}
 }

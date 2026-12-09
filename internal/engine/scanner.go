@@ -63,6 +63,11 @@ func ValidateTypePatterns(patterns []string) error {
 	return nil
 }
 
+// MaxConcurrentProviders bounds the providers listed at once. Each provider
+// already runs its own calls in parallel, so scanning dozens of accounts of an
+// organization at once would multiply the request rate per region.
+const MaxConcurrentProviders = 4
+
 // Scan discovers and evaluates resources; provider errors mark the result partial and are returned joined.
 func (s *RealScanner) Scan(ctx context.Context) (*types.ScanResult, error) {
 	log.Info("Scanner: Starting scan with %d provider(s)", len(s.providers))
@@ -73,10 +78,13 @@ func (s *RealScanner) Scan(ctx context.Context) (*types.ScanResult, error) {
 	// One slot per provider keeps the joined error in provider order.
 	errs := make([]error, len(s.providers))
 
+	slots := make(chan struct{}, MaxConcurrentProviders)
 	for i, p := range s.providers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 
 			log.Debug("Scanner: Fetching resources from provider %s", p.Name())
 			resources, err := p.ListResources(ctx)

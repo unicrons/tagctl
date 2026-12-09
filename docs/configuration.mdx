@@ -141,6 +141,50 @@ clouds:
   `--aws-retries-max-attempts` sets it on every account for one run.
 </ParamField>
 
+### AWS Organization
+
+`clouds.aws_organization` scans every active member account of an AWS
+Organization, alongside `clouds.aws`, without listing them. See
+[Using AWS Organizations](/providers/aws#using-aws-organizations).
+
+```yaml
+clouds:
+  aws_organization:
+    profile: management            # base credentials; omit for the SDK chain
+    role_name: TagctlScan          # assumed in every member account
+    external_id: my-external-id    # optional, as on an account
+    exclude_ous: [ou-ab12-34cd56ef]
+    exclude_accounts: ["999999999999"]
+    regions: [us-east-1, eu-west-1]
+```
+
+<ParamField path="role_name" type="string" required>
+  Name of the role assumed in each member account (not an ARN).
+  `--org-role` sets it from the command line.
+</ParamField>
+
+<ParamField path="profile" type="string">
+  Profile whose credentials list the organization and assume the roles: the
+  management account or a delegated administrator. Omit it for the SDK chain.
+</ParamField>
+
+<ParamField path="accounts" type="string[]">
+  Only these 12-digit account ids. `--account` replaces it.
+</ParamField>
+
+<ParamField path="exclude_accounts" type="string[]">
+  Account ids to leave out. `--exclude-account` adds to it.
+</ParamField>
+
+<ParamField path="exclude_ous" type="string[]">
+  OU ids (`ou-...`) whose accounts, nested OUs included, are left out.
+  `--exclude-ou` adds to it.
+</ParamField>
+
+`external_id`, `session_duration`, `role_session_name`, `mfa_serial`,
+`regions`, `exclude_regions` and `retries_max_attempts` mean what they mean on
+an account and apply to every member.
+
 <Warning>
 Write `aws:` as a list (`- profile:` / `- regions:`). A mapping (`aws:` followed by
 `regions:` directly) happens to decode as one account today, but `tagctl validate`

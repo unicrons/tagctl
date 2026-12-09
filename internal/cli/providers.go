@@ -66,6 +66,12 @@ func loadConfigWithFlags(cmd *cobra.Command) (*config.Config, error) {
 		return nil, fmt.Errorf("failed to load config: %w", err)
 	}
 	applyFlags := func() error {
+		if cmd.Flags().Lookup(flagOrgRole) != nil {
+			taken, orgErr := applyOrganizationFlags(cfg, readOrganizationFlags(cmd), readAWSAuthFlags(cmd))
+			if orgErr != nil || taken {
+				return orgErr
+			}
+		}
 		if cmd.Flags().Lookup(flagRole) != nil {
 			if flagErr := applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); flagErr != nil {
 				return flagErr
@@ -113,6 +119,19 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 		providers = append(providers, p)
 	}
 
+	members, err := organizationMembers(ctx, cfg, regionOverride)
+	if err != nil {
+		return nil, err
+	}
+	for _, conn := range connectMembers(ctx, members) {
+		if conn.err != nil {
+			log.Error("Providers: Failed to initialize %s, its resources will be missing: %v", conn.label, conn.err)
+			providers = append(providers, unreachableAccount{account: conn.account, err: conn.err})
+			continue
+		}
+		providers = append(providers, conn.provider)
+	}
+
 	for i, cluster := range cfg.Clouds.Kubernetes {
 		log.Info("Providers: Initializing Kubernetes provider %d/%d (cluster=%s, context=%s)",
 			i+1, len(cfg.Clouds.Kubernetes), cluster.Name, cluster.Context)
@@ -132,7 +151,7 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 
 // hasConfiguredProviders reports whether the config has an AWS account or a Kubernetes cluster.
 func hasConfiguredProviders(cfg *config.Config) bool {
-	has := len(cfg.Clouds.AWS) > 0 || len(cfg.Clouds.Kubernetes) > 0
+	has := len(cfg.Clouds.AWS) > 0 || len(cfg.Clouds.Kubernetes) > 0 || cfg.Clouds.AWSOrganization != nil
 	log.Debug("Config: hasConfiguredProviders=%v (AWS=%d, Kubernetes=%d)", has, len(cfg.Clouds.AWS), len(cfg.Clouds.Kubernetes))
 	return has
 }

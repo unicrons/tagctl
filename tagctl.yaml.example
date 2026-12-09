@@ -34,6 +34,17 @@ clouds:
     #   exclude_regions: [ap-east-1, me-south-1]
     #   retries_max_attempts: 12        # default: AWS_MAX_ATTEMPTS, else 7
 
+  # Every active account of an AWS Organization, without listing them: the
+  # profile lists the organization (management or delegated administrator
+  # account) and assumes role_name in each member.
+  # aws_organization:
+  #   profile: management
+  #   role_name: TagctlScan
+  #   exclude_ous: [ou-ab12-34cd56ef]
+  #   exclude_accounts: ["999999999999"]
+  #   # accounts: ["111111111111"]  # or only these
+  #   regions: [us-east-1, eu-west-1]
+
   # Kubernetes clusters: labels are the tags. See docs/providers/kubernetes.mdx
   # for the resource types, RBAC and the limits of label values (no e-mails).
   # kubernetes:
