@@ -18,6 +18,9 @@ type armResource struct {
 	Location string
 	Tags     map[string]string
 	Created  *time.Time
+	// ManagedBy is the id of the resource that manages this one: the VM of
+	// an attached managed disk.
+	ManagedBy string
 }
 
 // armAPI is the part of Azure Resource Manager tagctl uses, for one
@@ -129,6 +132,7 @@ func fromGeneric(res *armresources.GenericResourceExpanded) armResource {
 	return armResource{
 		ID: deref(res.ID), Name: deref(res.Name), Type: deref(res.Type),
 		Location: normalizeLocation(deref(res.Location)), Tags: tagValues(res.Tags), Created: res.CreatedTime,
+		ManagedBy: deref(res.ManagedBy),
 	}
 }
 

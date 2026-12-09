@@ -266,6 +266,11 @@ rules:
     # No from: follow whichever parent the scan recorded
     - resource: "aws_*"
       tags: [cost-center]
+
+    # Every Azure resource takes what its resource group carries
+    - resource: "azure*"
+      from: resource_group
+      tags: [cost-center, owner]
 ```
 
 | Field | Meaning |
@@ -286,6 +291,8 @@ list call already returns, so inheritance costs no extra API calls.
 | `source_volume` | `aws_ebs_snapshot` | The volume it was created from |
 | `vpc` | `aws_instance`, `aws_subnet`, `aws_security_group`, `aws_nat_gateway`, `aws_vpc_endpoint` | The VPC it lives in |
 | `vpc` | `aws_internet_gateway` | The VPC it is attached to |
+| `attached_instance` | `azurerm_managed_disk` | The VM it is attached to (its `managedBy`) |
+| `resource_group` | every `azurerm_*` and `azure_*` type | The resource group it lives in |
 
 Any other `from` value is rejected when the config loads.
 

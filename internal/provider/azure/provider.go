@@ -100,9 +100,13 @@ func (p *Provider) Target() provider.Target {
 func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) {
 	var resources []types.Resource
 	var errs []error
+	managedBy := map[string]string{}
 	add := func(r armResource) {
 		if r.ID != "" && p.inScope(r.Location) {
 			resources = append(resources, p.resource(r))
+			if r.ManagedBy != "" {
+				managedBy[strings.ToLower(r.ID)] = r.ManagedBy
+			}
 		}
 	}
 
@@ -132,6 +136,7 @@ func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) 
 			errs = append(errs, provider.NewProviderError(providerName, "list_resources", group, listErr))
 		}
 	}
+	linkParents(resources, managedBy)
 	log.Debug("Azure: %d resource(s) in subscription %s", len(resources), p.subscription)
 	return resources, errors.Join(errs...)
 }
