@@ -357,9 +357,15 @@ a scan file counts resources but has neither (written before the inventory).
   `stscreds.NewAssumeRoleProvider` + `aws.NewCredentialsCache`
   (`internal/provider/aws/auth.go`). The region for the initial STS call is the
   SDK's, then the first configured region, then `us-east-1`; scanned regions
-  always come from config. `withRetryDefaults` sets adaptive retries with
+  always come from config, minus `exclude_regions` (`withoutRegions`; none
+  left fails `New`); `scan --region`/`--exclude-region` reach every account
+  through `applyRegionFlags`. `withRetryDefaults` sets adaptive retries with
   `maxRetryAttempts` (7) unless `AWS_RETRY_MODE`/`AWS_MAX_ATTEMPTS` or the
-  profile set them. `--profile`/`--role` and friends live in
+  profile set them; `retries_max_attempts` (`--aws-retries-max-attempts` on
+  every account) wins over all of them. `mfa: true` (`--mfa`) finds the
+  device with `iam:ListMFADevices` on the base credentials before assuming
+  the role (`discoverMFASerial`); that call is the base identity's, listed in
+  `baseIdentityCalls` so the role policy test skips it. `--profile`/`--role` and friends live in
   `internal/cli/auth.go` and override a config with at most one AWS entry.
 - **Targets table**: providers that implement `provider.Describer` return a
   `provider.Target` (account, short identity, credential source, regions or

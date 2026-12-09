@@ -116,14 +116,29 @@ clouds:
 <ParamField path="role_arn" type="string">
   IAM role to assume with the resolved credentials. `external_id`,
   `session_duration` (900–43200, default 3600), `role_session_name` (default
-  `tagctl`) and `mfa_serial` (TOTP code read from stdin) refine it and require
-  it. See [Assuming Roles](/credentials#assuming-roles).
+  `tagctl`), `mfa_serial` (TOTP code read from stdin) and `mfa: true` (find
+  the device with `iam:ListMFADevices` instead of naming it) refine it and
+  require it. See [Assuming Roles](/credentials#assuming-roles).
 </ParamField>
 
 <ParamField path="regions" type="string[]">
   Regions to scan. If omitted, all available regions are discovered and scanned.
   Applies to every service, S3 included: buckets outside these regions are not
   read. Region codes are validated (`eu-west1` is rejected).
+</ParamField>
+
+<ParamField path="exclude_regions" type="string[]">
+  Regions to leave out: of `regions`, or of every enabled region when
+  `regions` is omitted. A region in both lists is rejected, and so is an
+  account whose exclusions leave no region. `scan --exclude-region` adds to it
+  on every account.
+</ParamField>
+
+<ParamField path="retries_max_attempts" type="int" default="7">
+  Attempts per AWS call, the first one included, in adaptive retry mode. Set,
+  it wins over `AWS_MAX_ATTEMPTS` and the profile's `max_attempts`; omitted,
+  those apply, then 7. Raise it for large accounts that hit throttling.
+  `--aws-retries-max-attempts` sets it on every account for one run.
 </ParamField>
 
 <Warning>

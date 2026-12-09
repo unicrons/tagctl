@@ -48,6 +48,7 @@ func TestCredentialVia(t *testing.T) {
 		{name: "aws login", source: "LoginProvider", envProfile: "dev", want: "login dev"},
 		{name: "unknown source", source: "", want: "sdk chain"},
 		{name: "unknown source with a profile", account: cfgpkg.AWSAccount{Profile: "x"}, source: "", want: "profile x"},
+		{name: "mfa device found through IAM", account: cfgpkg.AWSAccount{Profile: "me", MFA: true}, source: "SharedConfigCredentials: /x", want: "profile me + mfa"},
 		{
 			name:    "mfa and external id",
 			account: cfgpkg.AWSAccount{Profile: "base", RoleARN: "arn:aws:iam::1:role/R", MFASerial: "arn:aws:iam::1:mfa/me", ExternalID: "secret-value"},

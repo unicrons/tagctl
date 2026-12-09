@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -107,7 +108,7 @@ func New(ctx context.Context, account cfgpkg.AWSAccount) (*Provider, error) {
 		log.Error("AWS: Failed to load config: %v", err)
 		return nil, provider.NewProviderError(providerName, "load_config", "", err)
 	}
-	cfg = withRetryDefaults(cfg)
+	cfg = withRetryDefaults(cfg, account.RetriesMaxAttempts)
 	cfg.Region = initialRegion(cfg.Region, account.Regions)
 	log.Debug("AWS: Config loaded, default region=%s", cfg.Region)
 
@@ -118,6 +119,14 @@ func New(ctx context.Context, account cfgpkg.AWSAccount) (*Provider, error) {
 		log.Debug("AWS: No credential provider resolved")
 	} else if base, credErr := cfg.Credentials.Retrieve(ctx); credErr == nil {
 		via = credentialVia(account, base.Source)
+	}
+
+	if account.RoleARN != "" && account.MFA && account.MFASerial == "" {
+		serial, mfaErr := mfaSerialFromIAM(ctx, cfg)
+		if mfaErr != nil {
+			return nil, provider.NewProviderError(providerName, "list_mfa_devices", "", mfaErr)
+		}
+		account.MFASerial = serial
 	}
 
 	if account.RoleARN != "" {
@@ -161,6 +170,15 @@ func New(ctx context.Context, account cfgpkg.AWSAccount) (*Provider, error) {
 		log.Info("AWS: Discovered %d available regions in %s", len(regions), time.Since(regionsStart).Round(time.Millisecond))
 	}
 
+	if len(account.ExcludeRegions) > 0 {
+		regions = withoutRegions(regions, account.ExcludeRegions)
+		log.Info("AWS: %d region(s) left after excluding %v", len(regions), account.ExcludeRegions)
+		if len(regions) == 0 {
+			return nil, provider.NewProviderError(providerName, "select_regions", "",
+				fmt.Errorf("every region is excluded (exclude_regions %v)", account.ExcludeRegions))
+		}
+	}
+
 	p := &Provider{
 		cfg:       cfg,
 		account:   account,
@@ -188,14 +206,33 @@ func (p *Provider) AccountID() string {
 
 // withRetryDefaults makes throttled calls back off in adaptive mode unless
 // AWS_RETRY_MODE, AWS_MAX_ATTEMPTS or the profile already chose otherwise.
-func withRetryDefaults(cfg aws.Config) aws.Config {
+// maxAttempts, from retries_max_attempts or --aws-retries-max-attempts, wins
+// over all of them when set.
+func withRetryDefaults(cfg aws.Config, maxAttempts int) aws.Config {
 	if cfg.RetryMode == "" {
 		cfg.RetryMode = aws.RetryModeAdaptive
 	}
-	if cfg.RetryMaxAttempts == 0 {
+	switch {
+	case maxAttempts > 0:
+		cfg.RetryMaxAttempts = maxAttempts
+	case cfg.RetryMaxAttempts == 0:
 		cfg.RetryMaxAttempts = maxRetryAttempts
 	}
 	return cfg
+}
+
+// withoutRegions drops the excluded regions from regions, keeping the order.
+func withoutRegions(regions, excluded []string) []string {
+	if len(excluded) == 0 {
+		return regions
+	}
+	kept := make([]string, 0, len(regions))
+	for _, region := range regions {
+		if !slices.Contains(excluded, region) {
+			kept = append(kept, region)
+		}
+	}
+	return kept
 }
 
 // scanHTTPClient returns the client for the service calls of a scan: base with

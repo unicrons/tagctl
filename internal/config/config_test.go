@@ -264,6 +264,14 @@ func TestValidate_AWSAccounts(t *testing.T) {
 		{"region typo", []AWSAccount{{Regions: []string{"eu-west1"}}}, `invalid region "eu-west1"`},
 		{"region upper case", []AWSAccount{{Regions: []string{"EU-WEST-1"}}}, `invalid region "EU-WEST-1"`},
 		{"region twice", []AWSAccount{{Regions: []string{"us-east-1", "us-east-1"}}}, "listed twice"},
+		{"excluded regions", []AWSAccount{{ExcludeRegions: []string{"ap-east-1", "me-south-1"}}}, ""},
+		{"excluded region typo", []AWSAccount{{ExcludeRegions: []string{"apeast-1"}}}, `invalid exclude_regions "apeast-1"`},
+		{"excluded region twice", []AWSAccount{{ExcludeRegions: []string{"ap-east-1", "ap-east-1"}}}, `exclude_regions "ap-east-1" listed twice`},
+		{"region scanned and excluded", []AWSAccount{{Regions: []string{"us-east-1", "eu-west-1"}, ExcludeRegions: []string{"eu-west-1"}}}, `"eu-west-1" is in both regions and exclude_regions`},
+		{"mfa discovery with a role", []AWSAccount{{Profile: "me", RoleARN: "arn:aws:iam::111111111111:role/A", MFA: true}}, ""},
+		{"mfa without role", []AWSAccount{{MFA: true}}, "mfa requires role_arn"},
+		{"retries", []AWSAccount{{RetriesMaxAttempts: 12}}, ""},
+		{"negative retries", []AWSAccount{{RetriesMaxAttempts: -1}}, "retries_max_attempts must be at least 1"},
 	}
 
 	for _, tc := range cases {

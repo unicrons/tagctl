@@ -265,18 +265,22 @@ func TestWithRetryDefaults(t *testing.T) {
 	tests := []struct {
 		name         string
 		cfg          func(*testing.T) aws.Config
+		maxAttempts  int
 		wantMode     aws.RetryMode
 		wantAttempts int
 	}{
-		{"nothing set retries adaptively", literal(aws.Config{}), aws.RetryModeAdaptive, maxRetryAttempts},
-		{"a mode from the environment keeps the higher attempts", literal(aws.Config{RetryMode: aws.RetryModeStandard}), aws.RetryModeStandard, maxRetryAttempts},
-		{"environment values win", literal(aws.Config{RetryMode: aws.RetryModeStandard, RetryMaxAttempts: 2}), aws.RetryModeStandard, 2},
-		{"a loaded profile without retry keys gets the defaults", loadSharedConfig("[default]\nregion = us-east-1\n"), aws.RetryModeAdaptive, maxRetryAttempts},
-		{"retry keys in a loaded profile win", loadSharedConfig("[default]\nretry_mode = standard\nmax_attempts = 2\n"), aws.RetryModeStandard, 2},
+		{"nothing set retries adaptively", literal(aws.Config{}), 0, aws.RetryModeAdaptive, maxRetryAttempts},
+		{"a mode from the environment keeps the higher attempts", literal(aws.Config{RetryMode: aws.RetryModeStandard}), 0, aws.RetryModeStandard, maxRetryAttempts},
+		{"environment values win", literal(aws.Config{RetryMode: aws.RetryModeStandard, RetryMaxAttempts: 2}), 0, aws.RetryModeStandard, 2},
+		{"a loaded profile without retry keys gets the defaults", loadSharedConfig("[default]\nregion = us-east-1\n"), 0, aws.RetryModeAdaptive, maxRetryAttempts},
+		{"retry keys in a loaded profile win", loadSharedConfig("[default]\nretry_mode = standard\nmax_attempts = 2\n"), 0, aws.RetryModeStandard, 2},
+		{"the tagctl setting wins over the default", literal(aws.Config{}), 12, aws.RetryModeAdaptive, 12},
+		{"the tagctl setting wins over the environment", literal(aws.Config{RetryMaxAttempts: 2}), 12, aws.RetryModeAdaptive, 12},
+		{"the tagctl setting wins over the profile", loadSharedConfig("[default]\nmax_attempts = 2\n"), 1, aws.RetryModeAdaptive, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			opts := sts.NewFromConfig(withRetryDefaults(tt.cfg(t))).Options()
+			opts := sts.NewFromConfig(withRetryDefaults(tt.cfg(t), tt.maxAttempts)).Options()
 
 			if opts.RetryMode != tt.wantMode {
 				t.Errorf("RetryMode = %q, want %q", opts.RetryMode, tt.wantMode)
@@ -704,5 +708,18 @@ func TestGlobalListers(t *testing.T) {
 		if listers[i].label != label {
 			t.Errorf("lister %d = %q, want %q", i, listers[i].label, label)
 		}
+	}
+}
+
+func TestWithoutRegions(t *testing.T) {
+	regions := []string{"us-east-1", "eu-west-1", "ap-east-1"}
+	if got := withoutRegions(regions, nil); !slices.Equal(got, regions) {
+		t.Errorf("no exclusions = %v, want every region", got)
+	}
+	if got := withoutRegions(regions, []string{"ap-east-1", "me-south-1"}); !slices.Equal(got, []string{"us-east-1", "eu-west-1"}) {
+		t.Errorf("withoutRegions() = %v", got)
+	}
+	if got := withoutRegions(regions, regions); len(got) != 0 {
+		t.Errorf("everything excluded = %v, want none", got)
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	ststypes "github.com/aws/aws-sdk-go-v2/service/sts/types"
 
@@ -121,5 +123,64 @@ func TestInitialRegion(t *testing.T) {
 		if got := initialRegion(tc.resolved, tc.configured); got != tc.want {
 			t.Errorf("initialRegion(%q, %v) = %q, want %q", tc.resolved, tc.configured, got, tc.want)
 		}
+	}
+}
+
+type mockMFALister struct {
+	serials []string
+	err     error
+}
+
+func (m mockMFALister) ListMFADevices(context.Context, *iam.ListMFADevicesInput, ...func(*iam.Options)) (*iam.ListMFADevicesOutput, error) {
+	if m.err != nil {
+		return nil, m.err
+	}
+	out := &iam.ListMFADevicesOutput{}
+	for _, serial := range m.serials {
+		out.MFADevices = append(out.MFADevices, iamtypes.MFADevice{SerialNumber: aws.String(serial)})
+	}
+	return out, nil
+}
+
+func TestDiscoverMFASerial(t *testing.T) {
+	const (
+		phone = "arn:aws:iam::111111111111:mfa/phone"
+		key   = "arn:aws:iam::111111111111:u2f/user/me/key"
+	)
+	tests := []struct {
+		name        string
+		lister      mockMFALister
+		input       string
+		interactive bool
+		want        string
+		wantErr     string
+		wantPrompt  string
+	}{
+		{name: "one device", lister: mockMFALister{serials: []string{phone}}, want: phone, wantPrompt: "Using MFA device " + phone},
+		{name: "no device", lister: mockMFALister{}, wantErr: "has no MFA device"},
+		{name: "not an IAM user", lister: mockMFALister{err: errors.New("ValidationError: must specify userName")}, wantErr: "--mfa needs IAM user credentials"},
+		{name: "several devices on a pipe", lister: mockMFALister{serials: []string{phone, key}}, wantErr: "has 2 MFA devices"},
+		{name: "several devices, second chosen", lister: mockMFALister{serials: []string{phone, key}}, input: "2\n", interactive: true, want: key, wantPrompt: "MFA device [1-2]: "},
+		{name: "choice out of range", lister: mockMFALister{serials: []string{phone, key}}, input: "3\n", interactive: true, wantErr: "between 1 and 2"},
+		{name: "choice not a number", lister: mockMFALister{serials: []string{phone, key}}, input: "phone\n", interactive: true, wantErr: "not a number"},
+		{name: "no answer", lister: mockMFALister{serials: []string{phone, key}}, input: "", interactive: true, wantErr: "reading the MFA device choice"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var prompt bytes.Buffer
+			got, err := discoverMFASerial(context.Background(), tt.lister, &prompt, strings.NewReader(tt.input), tt.interactive)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("discoverMFASerial() error = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("discoverMFASerial() = %q, %v, want %q", got, err, tt.want)
+			}
+			if !strings.Contains(prompt.String(), tt.wantPrompt) {
+				t.Errorf("prompt = %q, want it to contain %q", prompt.String(), tt.wantPrompt)
+			}
+		})
 	}
 }

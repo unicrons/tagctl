@@ -2,14 +2,18 @@ package aws
 
 import (
 	"bufio"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"golang.org/x/term"
 
@@ -80,4 +84,59 @@ func readMFAToken(prompt io.Writer, in io.Reader, isTerminal bool, readPassword 
 		return "", fmt.Errorf("reading MFA token: %w", err)
 	}
 	return strings.TrimSpace(code), nil
+}
+
+// mfaDeviceLister is the IAM call --mfa uses to find the device.
+type mfaDeviceLister interface {
+	ListMFADevices(ctx context.Context, params *iam.ListMFADevicesInput, optFns ...func(*iam.Options)) (*iam.ListMFADevicesOutput, error)
+}
+
+// mfaSerialFromIAM finds the MFA device of the base identity for --mfa,
+// asking on stderr which one when it has several and stdin is a terminal.
+func mfaSerialFromIAM(ctx context.Context, cfg aws.Config) (string, error) {
+	return discoverMFASerial(ctx, iam.NewFromConfig(cfg), os.Stderr, os.Stdin, term.IsTerminal(int(os.Stdin.Fd())))
+}
+
+// discoverMFASerial lists the MFA devices of the caller: one is used as is,
+// several are offered as a numbered choice on a terminal and rejected
+// otherwise, none is an error. ListMFADevices without a user name only
+// answers for IAM users, so other identities are told to pass the serial.
+func discoverMFASerial(ctx context.Context, client mfaDeviceLister, prompt io.Writer, in io.Reader, interactive bool) (string, error) {
+	var serials []string
+	paginator := iam.NewListMFADevicesPaginator(client, &iam.ListMFADevicesInput{})
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return "", fmt.Errorf("listing the MFA devices of the base identity (--mfa needs IAM user credentials; pass --mfa-serial otherwise): %w", err)
+		}
+		for _, device := range page.MFADevices {
+			serials = append(serials, aws.ToString(device.SerialNumber))
+		}
+	}
+
+	switch {
+	case len(serials) == 0:
+		return "", errors.New("the base identity has no MFA device; register one or pass --mfa-serial")
+	case len(serials) == 1:
+		fmt.Fprintf(prompt, "Using MFA device %s\n", log.Printable(serials[0]))
+		return serials[0], nil
+	case !interactive:
+		return "", fmt.Errorf("the base identity has %d MFA devices (%s); pick one with --mfa-serial",
+			len(serials), log.Printable(strings.Join(serials, ", ")))
+	}
+
+	fmt.Fprintln(prompt, "The base identity has several MFA devices:")
+	for i, serial := range serials {
+		fmt.Fprintf(prompt, "  %d) %s\n", i+1, log.Printable(serial))
+	}
+	fmt.Fprintf(prompt, "MFA device [1-%d]: ", len(serials))
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && line == "" {
+		return "", fmt.Errorf("reading the MFA device choice: %w", err)
+	}
+	choice, err := strconv.Atoi(strings.TrimSpace(line))
+	if err != nil || choice < 1 || choice > len(serials) {
+		return "", fmt.Errorf("MFA device choice %q is not a number between 1 and %d", log.Printable(strings.TrimSpace(line)), len(serials))
+	}
+	return serials[choice-1], nil
 }

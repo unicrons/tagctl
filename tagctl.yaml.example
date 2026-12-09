@@ -26,7 +26,13 @@ clouds:
     #   session_duration: 3600          # 900-43200 seconds, default 3600
     #   role_session_name: tagctl
     #   mfa_serial: arn:aws:iam::111111111111:mfa/me   # TOTP code read from stdin
+    #   # mfa: true                     # or find the device with iam:ListMFADevices
     #   regions: [us-east-1]
+
+    # Every enabled region but some, with more retries for a large account
+    # - profile: big-account
+    #   exclude_regions: [ap-east-1, me-south-1]
+    #   retries_max_attempts: 12        # default: AWS_MAX_ATTEMPTS, else 7
 
   # Kubernetes clusters: labels are the tags. See docs/providers/kubernetes.mdx
   # for the resource types, RBAC and the limits of label values (no e-mails).
