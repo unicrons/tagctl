@@ -1,0 +1,15 @@
+# Custom role for `tagctl scan gcp`: read labels, nothing else.
+#
+#   gcloud iam roles create tagctlScan --project=PROJECT_ID \
+#     --file=permissions/gcp/tagctl-scan-role.yaml
+#   gcloud projects add-iam-policy-binding PROJECT_ID \
+#     --member=serviceAccount:tagctl-scan@PROJECT_ID.iam.gserviceaccount.com \
+#     --role=projects/PROJECT_ID/roles/tagctlScan
+#
+# Use --organization=ORG_ID instead of --project to define it once for every
+# project.
+title: tagctl scan
+description: Lists Google Cloud resources and their labels for tagctl.
+stage: GA
+includedPermissions:
+- compute.instances.list

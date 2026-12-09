@@ -100,13 +100,18 @@ var scanKubernetesCmd = newProviderCommand(providerKubernetes, "k8s", []string{p
   tagctl scan k8s --context prod --namespace app`,
 	runScan, addScanFlags, addKubernetesFlags)
 
+// scanGCPCmd scans the Google Cloud projects only.
+var scanGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Scan Google Cloud projects only", `  tagctl scan gcp
+  GOOGLE_CLOUD_PROJECT=my-project tagctl scan gcp`,
+	runScan, addScanFlags, func(*cobra.Command) {})
+
 func init() {
 	scanCmd.Args = cobra.NoArgs
 	addScanFlags(scanCmd)
 	addRegionFlags(scanCmd)
 	deprecateProviderFlags(scanCmd, addAWSAuthFlags, "aws")
 	deprecateProviderFlags(scanCmd, addKubernetesFlags, "k8s")
-	scanCmd.AddCommand(scanAWSCmd, scanKubernetesCmd)
+	scanCmd.AddCommand(scanAWSCmd, scanGCPCmd, scanKubernetesCmd)
 }
 
 // addScanFlags registers the flags scan shares with its provider subcommands.

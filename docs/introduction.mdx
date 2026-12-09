@@ -70,7 +70,14 @@ tagctl provides a declarative, policy-driven approach to tag management:
     icon="dharmachakra"
     href="/providers/kubernetes"
   >
-    Six resource types, labels as tags. GCP and Azure are not started
+    Six resource types, labels as tags
+  </Card>
+  <Card
+    title="GCP"
+    icon="google"
+    href="/providers/gcp"
+  >
+    Compute Engine instances, labels as tags. Azure is not started
   </Card>
 </CardGroup>
 
@@ -135,7 +142,8 @@ config maps and (opt-in) secrets, with labels as the tags. Label values cannot
 hold every string a cloud tag can; see the
 [Kubernetes provider](/providers/kubernetes#limits) page.
 
-GCP and Azure are not started. See
+It has started on **GCP**: Compute Engine instances, with labels as the tags
+(see the [GCP provider](/providers/gcp)). Azure is not started. See
 [provider status](/development#provider-status).
 
 ## Key Features

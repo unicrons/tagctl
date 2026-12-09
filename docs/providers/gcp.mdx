@@ -1,0 +1,113 @@
+---
+title: 'GCP Provider'
+description: 'Scan and label Google Cloud resources'
+icon: 'google'
+---
+
+`tagctl scan`, `plan` and `apply` work against every project listed under `clouds.gcp`. Labels are
+the tags: tagctl reads a resource's `labels` and `apply` writes them back.
+
+<Note>
+  The GCP provider is new. It covers Compute Engine instances today; more resource types and
+  authentication modes are on their way. See [provider status](/development#provider-status).
+</Note>
+
+## Resource Types
+
+| Resource | Type | Scanned by default |
+|----------|------|--------------------|
+| Compute Engine instance | `google_compute_instance` | Yes |
+
+Types are named as in the Terraform `google` provider, so a policy and a Terraform plan
+(`tagctl plan --from-terraform`) speak about the same resources. Plans from the `google` and
+`google-beta` providers are reported under the provider `gcp`.
+
+In reports, the **account** of a resource is its project id and its **region** is the zone it runs
+in (`europe-west1-b`). Its ID is `zones/<zone>/instances/<name>`.
+
+## Configuration
+
+```yaml
+clouds:
+  gcp:
+    - project: my-project
+      regions: [europe-west1, us-central1]   # omitted: every region
+    - project: other-project
+```
+
+<ParamField path="project" type="string">
+  Project id. Omit it to use the project of the credentials, then `GOOGLE_CLOUD_PROJECT`, then
+  `CLOUDSDK_CORE_PROJECT` (gcloud's default project). Only one entry may omit it.
+</ParamField>
+
+<ParamField path="regions" type="string[]">
+  Regions to scan (`europe-west1`, not a zone). A zonal resource is kept when its zone is in one
+  of them. Omit it to scan every region.
+</ParamField>
+
+Without a `clouds.gcp` entry, `tagctl scan gcp` scans the default project with the default
+credentials:
+
+```bash
+gcloud auth application-default login
+GOOGLE_CLOUD_PROJECT=my-project tagctl scan gcp
+```
+
+## Authentication
+
+tagctl uses **Application Default Credentials**, in the order the Google client libraries do:
+
+1. The JSON file in `GOOGLE_APPLICATION_CREDENTIALS` (a service account key, a workload identity
+   federation configuration or an impersonation configuration).
+2. The gcloud login: `gcloud auth application-default login`, optionally with
+   `--impersonate-service-account`.
+3. The metadata server, on Compute Engine, GKE (Workload Identity), Cloud Run and Cloud Build.
+
+No credential is ever read from `tagctl.yaml`. The [targets table](/commands#targets-table) shows
+the identity and where it came from (`gcloud adc`, `service account key`, `metadata server`, …)
+before anything is read. See [GCP credentials](/credentials#gcp-authentication).
+
+## Required Permissions
+
+`permissions/gcp/` ships two custom roles, kept equal to what the provider calls by a test:
+
+| Role file | Permissions | For |
+|---|---|---|
+| `tagctl-scan-role.yaml` | `compute.instances.list` | `scan` |
+| `tagctl-apply-role.yaml` | `compute.instances.get`, `compute.instances.setLabels`, `compute.zoneOperations.get` | `apply` |
+
+```bash
+gcloud iam roles create tagctlScan --project=my-project \
+  --file=permissions/gcp/tagctl-scan-role.yaml
+gcloud projects add-iam-policy-binding my-project \
+  --member=serviceAccount:tagctl-scan@my-project.iam.gserviceaccount.com \
+  --role=projects/my-project/roles/tagctlScan
+```
+
+Create the roles with `--organization=ORG_ID` to define them once for every project. The
+predefined `roles/compute.viewer` also covers `scan`.
+
+## How labels are written
+
+GCP replaces the whole label map of a resource and rejects the write when the labels changed since
+they were read. For each resource, `apply` reads the current labels and their fingerprint, merges
+the plan's changes, and writes the result with that fingerprint, then waits for the operation to
+finish. A resource whose labels someone else changed in between fails with `Error 412` instead of
+losing that change; run `scan` and `plan` again.
+
+## Limits
+
+<Warning>
+  **A label value cannot hold an e-mail address or an uppercase letter.** GCP accepts at most 63
+  lowercase letters, digits, `_` and `-` (international characters included). Keys follow the same
+  rules, must start with a letter, and a resource holds at most 64 labels. A policy such as `owner`
+  with `pattern: "^.+@.+$"` can never be satisfied by a label: `scan` keeps reporting it, and
+  `apply` refuses the change.
+</Warning>
+
+- **Label syntax is checked before the API call.** `apply` fails every change of a resource whose
+  plan holds an invalid label, names the label in the error and sends nothing for that resource.
+- **Zones the API could not read** make the scan partial (`--allow-partial` accepts it); the error
+  names them.
+- A project where the Compute Engine API is disabled fails with `Error 403`: enable it, or remove
+  the project from `clouds.gcp`.

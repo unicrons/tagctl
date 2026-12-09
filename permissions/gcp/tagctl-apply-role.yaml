@@ -1,0 +1,12 @@
+# Custom role for `tagctl apply gcp`: read and write labels. Grant it next to
+# tagctlScan, to a different service account, only where tagctl writes.
+#
+#   gcloud iam roles create tagctlApply --project=PROJECT_ID \
+#     --file=permissions/gcp/tagctl-apply-role.yaml
+title: tagctl apply
+description: Sets labels on Google Cloud resources for tagctl.
+stage: GA
+includedPermissions:
+- compute.instances.get
+- compute.instances.setLabels
+- compute.zoneOperations.get

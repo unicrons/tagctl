@@ -5,7 +5,7 @@ others) working on this project.
 
 ## Project Overview
 
-**tagctl** is a cloud resource tag compliance auditing, remediation planning, and enforcement CLI tool. It scans cloud resources (AWS and Kubernetes; `gcp` and `azure` are reserved config keys), evaluates them against tag policies defined in YAML, generates remediation plans, and can apply fixes.
+**tagctl** is a cloud resource tag compliance auditing, remediation planning, and enforcement CLI tool. It scans cloud resources (AWS, GCP and Kubernetes; `azure` is a reserved config key), evaluates them against tag policies defined in YAML, generates remediation plans, and can apply fixes.
 
 ## Tech Stack
 
@@ -167,7 +167,20 @@ filters the plan with `onlyProviderChanges` and reports the rest on stderr.
 On the bare `scan`/`apply` the provider flags are registered through
 `deprecateProviderFlags` (hidden, deprecation notice) for one release; `cost`
 is AWS only and keeps its flags. The bare commands take no arguments
-(`cobra.NoArgs`), so `scan gcp` is a usage error.
+(`cobra.NoArgs`), so `scan azure` is a usage error.
+
+## GCP Provider
+
+`internal/provider/gcp` uses `google.golang.org/api` (REST) with Application
+Default Credentials (`findCredentials` seam). Compute calls sit behind the
+`computeAPI` interface: `restCompute` implements it and is tested against an
+`httptest` server, the provider is tested with `fakeCompute`. Labels are
+replaced whole with the label fingerprint (`updateLabels`: get, merge,
+validate, setLabels, wait for the zonal operation). Types use the Terraform
+names (`google_compute_instance`) and `terraform.providerFrom` maps
+`google`/`google-beta` to `gcp`. `scanPermissions`/`applyPermissions` must
+equal the custom roles in `permissions/gcp/`
+(`TestPermissionRoles_CoverProvider`). The CLI seam is `newGCPProvider`.
 
 ## Auth Check
 

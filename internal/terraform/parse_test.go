@@ -549,7 +549,8 @@ func TestProviderFrom(t *testing.T) {
 		want string
 	}{
 		{"registry.terraform.io/hashicorp/aws", "aws"},
-		{"registry.terraform.io/hashicorp/google", "google"},
+		{"registry.terraform.io/hashicorp/google", "gcp"},
+		{"registry.terraform.io/hashicorp/google-beta", "gcp"},
 		{"aws", "aws"},
 		{"", ""},
 	}

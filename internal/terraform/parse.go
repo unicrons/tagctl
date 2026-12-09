@@ -319,5 +319,9 @@ func providerFrom(name string) string {
 		}
 	}
 
+	// The live GCP provider names its resources "gcp"; plans say "google".
+	if short == "google" || short == "google-beta" {
+		return "gcp"
+	}
 	return short
 }

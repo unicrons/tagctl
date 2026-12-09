@@ -82,9 +82,12 @@ Defines which cloud accounts to scan.
   <Card title="AWS" icon="aws" href="/providers/aws">
     106 resource types, see the provider page (Stable)
   </Card>
+  <Card title="GCP" icon="google" href="/providers/gcp">
+    Compute Engine instances, labels as tags
+  </Card>
   <Card title="Kubernetes" icon="dharmachakra" href="/providers/kubernetes">
-    Six resource types, labels as tags. `gcp` and `azure` are accepted but not
-    scanned yet
+    Six resource types, labels as tags. `azure` is accepted but not scanned
+    yet
   </Card>
 </CardGroup>
 
@@ -190,6 +193,18 @@ Write `aws:` as a list (`- profile:` / `- regions:`). A mapping (`aws:` followed
 `regions:` directly) happens to decode as one account today, but `tagctl validate`
 warns about it because it breaks as soon as a second account is added.
 </Warning>
+
+### GCP Configuration
+
+`clouds.gcp` is a list of projects. Credentials come from Application Default
+Credentials; see [GCP provider](/providers/gcp#configuration).
+
+```yaml
+clouds:
+  gcp:
+    - project: my-project
+      regions: [europe-west1]   # omitted: every region
+```
 
 ## Section: `policy`
 
