@@ -64,6 +64,26 @@ type Describer interface {
 	Target() Target
 }
 
+// AccessReport is the outcome of a provider's permission check.
+type AccessReport struct {
+	// Checked counts the actions or verbs evaluated.
+	Checked int
+	// Denied lists the actions or verbs the identity may not use, sorted.
+	Denied []string
+	// Impact says, in plain words, what the denials cost.
+	Impact []string
+	// Unchecked says why the permissions could not be evaluated; empty when
+	// they were.
+	Unchecked string
+}
+
+// AccessChecker is implemented by providers that can check, before a scan,
+// whether their identity holds the permissions tagctl needs. write adds the
+// permissions apply needs.
+type AccessChecker interface {
+	CheckAccess(ctx context.Context, write bool) (AccessReport, error)
+}
+
 // Error types for provider operations.
 type ProviderError struct {
 	Provider   string

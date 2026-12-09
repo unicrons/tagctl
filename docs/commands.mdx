@@ -1027,6 +1027,79 @@ pinning advice.
 | 1 | A gate (`--fail-under`, `--fail-on-new`) failed |
 | 2 | Error loading resources, policy or baseline, or writing a report |
 
+## tagctl auth
+
+Check the identities and permissions tagctl would use, without listing a
+single resource.
+
+```bash
+tagctl auth whoami [flags]   # the identity of each account and cluster
+tagctl auth check [flags]    # the identity, then the permissions
+```
+
+Both resolve credentials exactly as `scan` does: the config file, then the
+AWS identity flags (`--profile`, `--role`, `--mfa`, …) and the Kubernetes
+flags (`--kubeconfig`, `--context`, `--namespace`). Every account and cluster
+is tried, even after one fails.
+
+### auth whoami
+
+Prints the [targets table](#targets-table) on stdout, then a `✗` line for
+each account or cluster that could not be reached. `-o json` prints one
+object per account or cluster.
+
+### auth check
+
+```
+aws 123456789012
+  identity    assumed-role/TagctlScan via profile production  ✓
+  scan        143/145 allowed                                 ✗
+  denied      bedrock:ListGuardrails, ce:GetCostAndUsage
+  impact      'tagctl cost' fails
+              scan skips the resources of: bedrock
+
+kubernetes prod-eks
+  identity    context prod-eks via ~/.kube/config  ✓
+  scan        6/6 allowed                          ✓
+```
+
+| Provider | What is checked |
+|---|---|
+| AWS | Every action of the shipped `TagctlScan` policy, plus `TagctlApply` with `--apply`, evaluated with `iam:SimulatePrincipalPolicy` against the role tagctl assumes, the role behind an assumed-role session (its path read with `iam:GetRole`) or the IAM user. Scoped apply actions are simulated on the ARN patterns the policy grants them on. The action list is read from the policy files in `permissions/aws/`, the same ones the CloudFormation templates are rendered from |
+| Kubernetes | One `SelfSubjectAccessReview` per resource type and namespace (cluster-wide without `namespaces`): `list`, `get` on each configured namespace, and `patch` with `--apply`. The output names each denial as `kubectl auth can-i` takes it |
+
+The `impact` lines translate denials: a read action skips the resources of
+its service, a write action fails `apply` for them, and `tag:GetResources`,
+`ec2:DescribeRegions`, `ce:GetCostAndUsage` and `tag:TagResources` name what
+they break.
+
+The shipped roles do not grant `iam:SimulatePrincipalPolicy`. Without it the
+identity is still checked and the permissions are reported as `not checked`;
+to enable the check, allow it on the principal itself, for example on the
+`TagctlScan` role:
+
+```json
+{
+  "Effect": "Allow",
+  "Action": ["iam:SimulatePrincipalPolicy", "iam:GetRole"],
+  "Resource": "arn:aws:iam::*:role/TagctlScan"
+}
+```
+
+The root user and federated-user sessions are not simulated. The simulation
+does not see resource-based policies, conditions or organization SCPs, so an
+action it allows can still be denied at scan time.
+
+<ParamField path="--apply" type="boolean" default="false">
+  Also check the permissions `apply` needs (`auth check` only)
+</ParamField>
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Every account and cluster reached; nothing denied, or the permissions could not be checked |
+| `1` | A permission is denied |
+| `2` | An account or cluster could not be reached, or a permission check failed |
+
 ## tagctl diff
 
 Compares two scans and reports what moved between them.
