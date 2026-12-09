@@ -32,8 +32,16 @@ clouds:
   #     resource_types: [k8s_deployment, k8s_service]   # omitted: all but k8s_secret
   #     annotations: true           # also read annotations; write e-mails and URLs as annotations
 
-  # gcp and azure are reserved keys: accepted and ignored. Provider status:
-  # https://github.com/unicrons/tagctl/blob/main/docs/development.mdx
+  # Google Cloud projects: labels are the tags. See https://tagctl.dev/providers/gcp
+  # gcp:
+  #   - project: my-project
+  #     regions: [europe-west1]       # omitted: every region
+
+  # Azure subscriptions: every resource type Resource Manager lists.
+  # See https://tagctl.dev/providers/azure
+  # azure:
+  #   - subscription: 00000000-0000-0000-0000-000000000000   # omitted: AZURE_SUBSCRIPTION_ID
+  #     locations: [westeurope]       # omitted: every location
 
 # Tag policy definition
 policy:

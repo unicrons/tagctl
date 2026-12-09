@@ -1,0 +1,147 @@
+---
+title: 'Azure Provider'
+description: 'Scan and tag Azure resources'
+icon: 'microsoft'
+---
+
+`tagctl scan`, `plan` and `apply` work against every subscription listed under `clouds.azure`.
+tagctl reads tags through Azure Resource Manager, so one listing covers **every resource type** of a
+subscription, plus its resource groups, and `apply` writes through the Tags API, which works the
+same way for every type.
+
+<Note>
+  The Azure provider is new. It scans and tags whatever Resource Manager lists, with the Azure
+  credential chain; more authentication modes, `auth check` and least-privilege roles are on their
+  way. See [provider status](/development#provider-status).
+</Note>
+
+## Resource Types
+
+Every resource Resource Manager lists in the subscription, and every resource group. Types are
+named as in the Terraform `azurerm` provider, so a policy and a Terraform plan
+(`tagctl plan --from-terraform`) speak about the same resources. Plans from the `azurerm` provider
+are reported under the provider `azure`.
+
+| Resource | Type |
+|----------|------|
+| Resource group | `azurerm_resource_group` |
+| Virtual machine | `azurerm_virtual_machine` |
+| Managed disk | `azurerm_managed_disk` |
+| Storage account | `azurerm_storage_account` |
+| Virtual network | `azurerm_virtual_network` |
+| Network interface, public IP, network security group | `azurerm_network_interface`, `azurerm_public_ip`, `azurerm_network_security_group` |
+| AKS cluster | `azurerm_kubernetes_cluster` |
+| Key vault | `azurerm_key_vault` |
+| SQL server and database | `azurerm_mssql_server`, `azurerm_mssql_database` |
+| App Service plan and app | `azurerm_service_plan`, `azurerm_app_service` |
+| … | about fifty common types in all |
+
+A type without a Terraform name is named after its ARM type: `azure_`, the namespace without
+`Microsoft.`, then the type, in snake case. `Microsoft.Network/frontDoors` becomes
+`azure_network_front_doors`. `--resource-type 'azurerm_*'` selects the named ones.
+
+In reports, the **account** of a resource is its subscription id, its **region** its location
+(`westeurope`, or `global` for DNS zones and the like) and its **ID** the full ARM id
+(`/subscriptions/<id>/resourceGroups/<group>/providers/Microsoft.Compute/virtualMachines/<name>`).
+
+## Configuration
+
+```yaml
+clouds:
+  azure:
+    - subscription: 00000000-0000-0000-0000-000000000000
+      locations: [westeurope, northeurope]   # omitted: every location
+    - subscription: 11111111-1111-1111-1111-111111111111
+      resource_groups: [rg-web, rg-data]     # omitted: the whole subscription
+```
+
+<ParamField path="subscription" type="string">
+  Subscription id (a GUID, not its name). Omit it to use `AZURE_SUBSCRIPTION_ID`. Only one entry may
+  omit it.
+</ParamField>
+
+<ParamField path="locations" type="string[]">
+  Locations to scan, as Azure names them in ids (`westeurope`, not `West Europe`). A resource group
+  is kept when its own location is one of them, whatever its resources' locations. Resources without
+  a location (`global`) are only scanned when `locations` is omitted.
+</ParamField>
+
+<ParamField path="resource_groups" type="string[]">
+  Resource groups to scan, with everything in them. Names are compared ignoring case, as Azure does.
+  A group that does not exist makes the scan partial. Omit it to scan the whole subscription.
+</ParamField>
+
+Without a `clouds.azure` entry, `tagctl scan azure` scans the subscription in
+`AZURE_SUBSCRIPTION_ID` with the default credentials:
+
+```bash
+az login
+AZURE_SUBSCRIPTION_ID=$(az account show --query id -o tsv) tagctl scan azure
+```
+
+The flags override the file: `--subscription-id` (repeatable) on `scan azure` and `apply azure`,
+`--location` and `--resource-group` on `scan azure`.
+
+```bash
+tagctl scan azure --subscription-id 00000000-0000-0000-0000-000000000000 --location westeurope
+tagctl scan azure --resource-group rg-web --resource-group rg-data
+tagctl apply azure
+```
+
+## Authentication
+
+tagctl uses the Azure credential chain (`DefaultAzureCredential`) and never reads a secret from
+`tagctl.yaml`. The first that works, in order:
+
+1. A service principal in the environment: `AZURE_TENANT_ID` and `AZURE_CLIENT_ID` with
+   `AZURE_CLIENT_SECRET` or `AZURE_CLIENT_CERTIFICATE_PATH`.
+2. Workload identity, on AKS and in GitHub Actions federated with Entra ID.
+3. A managed identity, on Azure VMs, App Service, Functions and Container Apps.
+4. The Azure CLI login (`az login`), then the Azure Developer CLI (`azd auth login`), then Azure
+   PowerShell (`Connect-AzAccount`).
+
+`tagctl` asks for a token before it lists anything, so a missing login fails at once with a hint.
+The [targets table](/commands#targets-table) shows the identity of the token (the user, or
+`app <client id>` for a service principal) before anything is read. See
+[Azure credentials](/credentials#azure-authentication).
+
+## Required Permissions
+
+| Command | Built-in role | What it grants |
+|---|---|---|
+| `scan` | **Reader** | `Microsoft.Resources/subscriptions/resources/read`, `.../resourceGroups/read` |
+| `apply` | **Tag Contributor** | `Microsoft.Resources/tags/*` plus the reads above, without access to the resources themselves |
+
+```bash
+az role assignment create --assignee <principal> --role "Tag Contributor" \
+  --scope /subscriptions/00000000-0000-0000-0000-000000000000
+```
+
+Assign them on a management group to cover every subscription below it. `Tag Contributor` cannot
+change anything but tags, so it is the role to give the identity that applies.
+
+## How tags are written
+
+`apply` reads the resource's current tags with the Tags API, then sends only what changes:
+
+- **Set**: a `Merge` patch with the tags whose value changes; the others are kept.
+- **Remove**: a `Delete` patch with the names to remove and their current values.
+- **A name that changes case** (`Owner` to `owner`): Azure compares tag names ignoring case, so a
+  merge would keep the old spelling. `apply` sends the whole tag set with a `Replace` patch instead,
+  built from what it just read.
+
+## Limits
+
+- **Tag names are compared ignoring case, values are not.** A resource tagged `Owner` holds the
+  same tag as `owner` for Azure, but not for a policy: `scan` reports `owner` as missing and `apply`
+  renames the tag.
+- **A tag name cannot hold `<`, `>`, `%`, `&`, `\`, `?` or `/`**, and is at most 512 characters
+  (128 on storage accounts); a value is at most 256. A resource holds at most 50 tags. `apply`
+  checks these before the call and names the tag in the error.
+- **Not every type takes tags.** Resource Manager lists some types whose tags cannot be written
+  (classic resources, some child resources); `apply` reports the API's error for those and goes
+  on with the others.
+- **Tags are not inherited.** A tag on a resource group does not reach its resources; Azure
+  Policy's `inherit tag from resource group` does that on Azure's side.
+- **What cannot be read makes the scan partial** (`--allow-partial` accepts it): a listing the API
+  refuses, or a resource group that does not exist. What was listed is still evaluated.
