@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/unicrons/tagctl/internal/config"
+	"github.com/unicrons/tagctl/internal/demo"
 	awsprovider "github.com/unicrons/tagctl/internal/provider/aws"
 	"github.com/unicrons/tagctl/internal/types"
 )
@@ -55,7 +57,10 @@ Examples:
   tagctl cost --role arn:aws:iam::123456789012:role/CostReader
 
   # Fail when attribution is too low
-  tagctl cost --fail-under 80`,
+  tagctl cost --fail-under 80
+
+  # See what the report looks like, with demo figures and no AWS call
+  tagctl cost --mock --trend`,
 	RunE: runCost,
 }
 
@@ -64,6 +69,7 @@ func init() {
 	costCmd.Flags().StringSlice("tag", nil, "tag to report on (repeatable; defaults to the policy's required tags)")
 	costCmd.Flags().Bool("trend", false, "split the window into periods (daily up to 14 days, weekly beyond) and estimate the next one")
 	costCmd.Flags().Float64("fail-under", 0, "exit 1 if any tag accounts for less than this percentage of spend")
+	costCmd.Flags().Bool("mock", false, "report on fixed demo figures instead of calling AWS Cost Explorer")
 	addAWSAuthFlags(costCmd)
 }
 
@@ -72,6 +78,7 @@ func runCost(cmd *cobra.Command, args []string) error {
 	tagFlags, _ := cmd.Flags().GetStringSlice("tag")
 	failUnder, _ := cmd.Flags().GetFloat64("fail-under")
 	trend, _ := cmd.Flags().GetBool("trend")
+	mock, _ := cmd.Flags().GetBool("mock")
 
 	format, err := outputFormatFor(cmd, formatTable, formatJSON, formatCSV)
 	if err != nil {
@@ -98,19 +105,6 @@ func runCost(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no tags to report on: add required tags to your policy or pass --tag")
 	}
 
-	if err = applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
-		return err
-	}
-	account, err := costAccount(cfg)
-	if err != nil {
-		return err
-	}
-
-	provider, err := awsprovider.New(ctx, account)
-	if err != nil {
-		return fmt.Errorf("failed to initialize AWS provider: %w", err)
-	}
-
 	// Cost Explorer works on whole days, and today is still accruing.
 	end := time.Now().UTC().Truncate(24 * time.Hour)
 	start := end.AddDate(0, 0, -days)
@@ -120,9 +114,18 @@ func runCost(cmd *cobra.Command, args []string) error {
 		granularity = trendGranularity(days)
 	}
 
-	report, err := provider.CostReport(ctx, tags, start, end, granularity)
-	if err != nil {
-		return err
+	var report *types.CostReport
+	if mock {
+		if flag := changedAWSAuthFlag(cmd); flag != "" {
+			return fmt.Errorf("--mock reads no AWS account: drop --%s", flag)
+		}
+		fmt.Fprint(os.Stderr, "Reporting on demo figures (--mock): no AWS call is made\n\n")
+		report = demo.CostReport(tags, start, end, granularity)
+	} else {
+		report, err = awsCostReport(ctx, cmd, cfg, tags, start, end, granularity)
+		if err != nil {
+			return err
+		}
 	}
 
 	switch format {
@@ -142,6 +145,34 @@ func runCost(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
+}
+
+// awsCostReport reads the report from Cost Explorer, with the account the
+// flags or the config name.
+func awsCostReport(ctx context.Context, cmd *cobra.Command, cfg *config.Config, tags []string, start, end time.Time, granularity types.CostGranularity) (*types.CostReport, error) {
+	if err := applyAWSAuthFlags(cfg, readAWSAuthFlags(cmd)); err != nil {
+		return nil, err
+	}
+	account, err := costAccount(cfg)
+	if err != nil {
+		return nil, err
+	}
+	provider, err := awsprovider.New(ctx, account)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize AWS provider: %w", err)
+	}
+	return provider.CostReport(ctx, tags, start, end, granularity)
+}
+
+// changedAWSAuthFlag returns the first AWS credential flag set on the
+// command, or "".
+func changedAWSAuthFlag(cmd *cobra.Command) string {
+	for _, name := range []string{"profile", flagRole, "external-id", "session-duration", "role-session-name", "mfa-serial", flagMFA, flagRetries} {
+		if cmd.Flags().Changed(name) {
+			return name
+		}
+	}
+	return ""
 }
 
 // maxDailyTrendDays is the longest window still reported day by day.
