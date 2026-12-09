@@ -8,8 +8,8 @@ icon: 'google'
 the tags: tagctl reads a resource's `labels` and `apply` writes them back.
 
 <Note>
-  The GCP provider is new. It covers Compute Engine instances today; more resource types and
-  authentication modes are on their way. See [provider status](/development#provider-status).
+  The GCP provider is new. It covers Compute Engine instances and disks and Cloud Storage buckets
+  today; more resource types and authentication modes are on their way. See [provider status](/development#provider-status).
 </Note>
 
 ## Resource Types
@@ -17,13 +17,21 @@ the tags: tagctl reads a resource's `labels` and `apply` writes them back.
 | Resource | Type | Scanned by default |
 |----------|------|--------------------|
 | Compute Engine instance | `google_compute_instance` | Yes |
+| Compute Engine persistent disk (zonal and regional) | `google_compute_disk` | Yes |
+| Cloud Storage bucket | `google_storage_bucket` | Yes |
 
 Types are named as in the Terraform `google` provider, so a policy and a Terraform plan
 (`tagctl plan --from-terraform`) speak about the same resources. Plans from the `google` and
 `google-beta` providers are reported under the provider `gcp`.
 
-In reports, the **account** of a resource is its project id and its **region** is the zone it runs
-in (`europe-west1-b`). Its ID is `zones/<zone>/instances/<name>`.
+In reports, the **account** of a resource is its project id. Its **region** and ID depend on where it
+lives:
+
+| Resource | Region | ID |
+|---|---|---|
+| Instance, zonal disk | the zone (`europe-west1-b`) | `zones/<zone>/instances/<name>`, `zones/<zone>/disks/<name>` |
+| Regional disk | the region | `regions/<region>/disks/<name>` |
+| Bucket | its location, lowercased (`europe-west1`, `eu`, `nam4`) | `buckets/<name>` |
 
 ## Configuration
 
@@ -42,7 +50,9 @@ clouds:
 
 <ParamField path="regions" type="string[]">
   Regions to scan (`europe-west1`, not a zone). A zonal resource is kept when its zone is in one
-  of them. Omit it to scan every region.
+  of them, a bucket when its location is one of them: a multi-region (`eu`, `us`) or dual-region
+  (`nam4`) bucket matches none, so it is only scanned when `regions` is omitted. Omit it to scan
+  every region.
 </ParamField>
 
 Without a `clouds.gcp` entry, `tagctl scan gcp` scans the default project with the default
@@ -73,8 +83,8 @@ before anything is read. See [GCP credentials](/credentials#gcp-authentication).
 
 | Role file | Permissions | For |
 |---|---|---|
-| `tagctl-scan-role.yaml` | `compute.instances.list` | `scan` |
-| `tagctl-apply-role.yaml` | `compute.instances.get`, `compute.instances.setLabels`, `compute.zoneOperations.get` | `apply` |
+| `tagctl-scan-role.yaml` | `compute.instances.list`, `compute.disks.list`, `storage.buckets.list` | `scan` |
+| `tagctl-apply-role.yaml` | `compute.instances.get`, `compute.instances.setLabels`, `compute.disks.get`, `compute.disks.setLabels`, `compute.zoneOperations.get`, `compute.regionOperations.get`, `storage.buckets.get`, `storage.buckets.update` | `apply` |
 
 ```bash
 gcloud iam roles create tagctlScan --project=my-project \
@@ -85,15 +95,25 @@ gcloud projects add-iam-policy-binding my-project \
 ```
 
 Create the roles with `--organization=ORG_ID` to define them once for every project. The
-predefined `roles/compute.viewer` also covers `scan`.
+predefined `roles/compute.viewer` plus `roles/storage.bucketViewer` also cover `scan`.
+
+<Warning>
+  `storage.buckets.update` lets its holder change any bucket setting, not only labels: grant
+  `tagctlApply` only where tagctl writes, and keep it off the identity that scans.
+</Warning>
 
 ## How labels are written
 
-GCP replaces the whole label map of a resource and rejects the write when the labels changed since
-they were read. For each resource, `apply` reads the current labels and their fingerprint, merges
-the plan's changes, and writes the result with that fingerprint, then waits for the operation to
-finish. A resource whose labels someone else changed in between fails with `Error 412` instead of
-losing that change; run `scan` and `plan` again.
+`apply` never overwrites a change it did not see:
+
+- **Instances and disks**: GCP replaces the whole label map and rejects a stale label fingerprint.
+  `apply` reads the current labels and their fingerprint, merges the plan's changes, writes the
+  result with that fingerprint and waits for the operation to finish.
+- **Buckets**: `apply` sends only the labels that change (a removed label is sent as `null`), on
+  the condition that the bucket's metageneration is still the one it read.
+
+A resource someone else changed in between fails with `Error 412` instead of losing that change;
+run `scan` and `plan` again.
 
 ## Limits
 
@@ -107,7 +127,7 @@ losing that change; run `scan` and `plan` again.
 
 - **Label syntax is checked before the API call.** `apply` fails every change of a resource whose
   plan holds an invalid label, names the label in the error and sends nothing for that resource.
-- **Zones the API could not read** make the scan partial (`--allow-partial` accepts it); the error
-  names them.
-- A project where the Compute Engine API is disabled fails with `Error 403`: enable it, or remove
-  the project from `clouds.gcp`.
+- **What cannot be read makes the scan partial** (`--allow-partial` accepts it): zones or regions
+  the API reports as unreachable, and a resource type the API refuses (Compute Engine disabled in
+  the project, a missing permission). The other types are still scanned, and the error names what
+  was missed.
