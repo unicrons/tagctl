@@ -88,6 +88,43 @@ tagctl version
 #   Built:   2026-10-04T14:22:22Z
 ```
 
+## Shell Completion
+
+`tagctl completion <shell>` prints a completion script for commands, flags and
+their values. Add one line to your shell's startup file and open a new shell:
+
+<Tabs>
+  <Tab title="zsh">
+```bash
+# ~/.zshrc, after compinit
+source <(tagctl completion zsh)
+```
+  </Tab>
+  <Tab title="bash">
+```bash
+# ~/.bashrc; needs the bash-completion package
+eval "$(tagctl completion bash)"
+```
+  </Tab>
+  <Tab title="fish">
+```bash
+# ~/.config/fish/config.fish
+tagctl completion fish | source
+```
+  </Tab>
+</Tabs>
+
+- **zsh:** if completion is not enabled yet, put `autoload -U compinit; compinit`
+  before that line.
+- **bash:** needs the `bash-completion` package (`apt install bash-completion`,
+  or `brew install bash-completion@2` on macOS). `eval` also works with the
+  bash 3.2 macOS ships, where `source <(...)` does not.
+- **PowerShell:** `tagctl completion powershell | Out-String | Invoke-Expression`
+  in your profile.
+
+`tagctl completion <shell> --help` shows how to install the script once,
+instead of generating it in every new shell.
+
 ## Your First Scan
 
 <Steps>
