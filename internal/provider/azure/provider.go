@@ -31,6 +31,9 @@ type Provider struct {
 	resourceGroups []string
 	arm            armAPI
 
+	// permissions backs CheckAccess.
+	permissions permissionLister
+
 	// identity and via describe the credentials in use, for Target.
 	identity string
 	via      string
@@ -56,7 +59,12 @@ func New(ctx context.Context, account config.AzureAccount) (*Provider, error) {
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "create_client", subscription, err)
 	}
+	permissions, err := newRestPermissions(creds.cred, clientOptions())
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "create_client", subscription, err)
+	}
 	p := NewWithClient(subscription, account.Locations, account.ResourceGroups, client)
+	p.permissions = permissions
 	p.identity, p.via = creds.identity, creds.via
 	log.Info("Azure: Connected to subscription %s as %s (%s)", subscription, creds.identity, creds.via)
 	return p, nil

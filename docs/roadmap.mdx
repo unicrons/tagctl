@@ -115,8 +115,8 @@ The CLI runs AWS and Kubernetes today. The state of each provider is in the
 - **Azure**: started. `scan`, `plan` and `apply` cover every resource type
   Resource Manager lists, and resource groups, in every subscription an
   identity can read, with the Azure CLI, a service principal, a managed
-  identity, a browser login or the default chain. What is left is
-  `auth check` and least-privilege custom roles.
+  identity, a browser login or the default chain, plus `auth check` and
+  least-privilege custom roles.
 
 The evaluator, planner and report writers are cloud-agnostic, so a new
 provider implements `ListResources` and `ApplyTags` and inherits the rest.

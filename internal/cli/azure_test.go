@@ -340,3 +340,26 @@ func TestAuthWhoami_AzureDiscoveryFailure(t *testing.T) {
 		t.Errorf("auth whoami = %v\n%s\n%s, want exit 2 naming the failure", run.err, run.stdout, run.stderr)
 	}
 }
+
+func TestAuthCheck_Azure(t *testing.T) {
+	original := newAzureProvider
+	newAzureProvider = func(_ context.Context, account config.AzureAccount) (provider.Provider, error) {
+		target := provider.Target{Provider: providerAzure, Account: account.Subscription, Identity: "app 1234", Via: "service principal (environment)"}
+		return checkedProvider{describedProvider: describedProvider{target: target}, report: provider.AccessReport{
+			Checked: 5, Denied: []string{"Microsoft.Resources/tags/write"}, Impact: []string{"apply fails for: every resource"},
+		}}, nil
+	}
+	t.Cleanup(func() { newAzureProvider = original })
+	cfg := writeFixture(t, t.TempDir(), "tagctl.yaml", demoPolicy)
+
+	run := execute(t, "auth", "check", "--config", cfg, "--apply", "--subscription-id", subA, "--sp-env-auth")
+
+	if ExitCode(run.err) != exitGateFailed {
+		t.Errorf("exit code = %d (err %v), want %d", ExitCode(run.err), run.err, exitGateFailed)
+	}
+	for _, want := range []string{"azure " + subA, "app 1234 via service principal (environment)", "4/5 allowed", "Microsoft.Resources/tags/write", "apply fails for: every resource"} {
+		if !strings.Contains(run.stdout, want) {
+			t.Errorf("output lacks %q:\n%s", want, run.stdout)
+		}
+	}
+}

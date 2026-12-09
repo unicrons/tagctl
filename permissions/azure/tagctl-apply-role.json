@@ -1,0 +1,15 @@
+{
+  "Name": "tagctl Apply",
+  "IsCustom": true,
+  "Description": "Reads and writes the tags of any resource or resource group, and nothing else, for tagctl apply.",
+  "Actions": [
+    "Microsoft.Resources/tags/read",
+    "Microsoft.Resources/tags/write"
+  ],
+  "NotActions": [],
+  "DataActions": [],
+  "NotDataActions": [],
+  "AssignableScopes": [
+    "/subscriptions/00000000-0000-0000-0000-000000000000"
+  ]
+}
