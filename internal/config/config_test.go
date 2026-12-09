@@ -589,3 +589,66 @@ func TestValidate_GCPIdentity(t *testing.T) {
 		t.Errorf("Validate() = %v", err)
 	}
 }
+
+func TestValidate_GCPOrganization(t *testing.T) {
+	cases := []struct {
+		name    string
+		org     GCPOrganization
+		wantErr string
+	}{
+		{"organization", GCPOrganization{OrganizationID: "123456789012"}, ""},
+		{"folder with everything", GCPOrganization{FolderID: "987", Projects: []string{"my-project"}, ExcludeProjects: []string{"other-project"},
+			ExcludeFolders: []string{"55"}, ImpersonateServiceAccount: "tagctl@my-project.iam.gserviceaccount.com", Regions: []string{"europe-west1"}}, ""},
+		{"neither", GCPOrganization{}, "organization_id or folder_id is required"},
+		{"both", GCPOrganization{OrganizationID: "1", FolderID: "2"}, "not both"},
+		{"organization name instead of id", GCPOrganization{OrganizationID: "organizations/1"}, "want the numeric id"},
+		{"bad folder", GCPOrganization{FolderID: "prod"}, "invalid folder_id"},
+		{"bad project", GCPOrganization{OrganizationID: "1", ExcludeProjects: []string{"Bad_Project"}}, "invalid exclude_projects entry"},
+		{"bad excluded folder", GCPOrganization{OrganizationID: "1", ExcludeFolders: []string{"folders/5"}}, "invalid exclude_folders entry"},
+		{"zone as region", GCPOrganization{OrganizationID: "1", Regions: []string{"europe-west1-b"}}, "gcp_organization: invalid region"},
+		{"bad service account", GCPOrganization{OrganizationID: "1", ImpersonateServiceAccount: "x@example.com"}, "gcp_organization: invalid impersonate_service_account"},
+		{"unknown field", GCPOrganization{OrganizationID: "1", Unknown: map[string]any{"org": "x"}}, `unknown field "org"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			org := tc.org
+			cfg := Config{Clouds: CloudsConfig{GCPOrganization: &org}}
+			err := cfg.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate() = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Validate() = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestGCPOrganization_ParentAndAccount(t *testing.T) {
+	org := GCPOrganization{OrganizationID: "1", Regions: []string{"europe-west1"}, ImpersonateServiceAccount: "sa@p.iam.gserviceaccount.com", CredentialsFile: "/k.json"}
+	if org.Parent() != "organizations/1" {
+		t.Errorf("Parent() = %s", org.Parent())
+	}
+	org.FolderID, org.OrganizationID = "2", ""
+	if org.Parent() != "folders/2" {
+		t.Errorf("Parent() = %s", org.Parent())
+	}
+	acc := org.Account("my-project")
+	if acc.Project != "my-project" || acc.Regions[0] != "europe-west1" || acc.ImpersonateServiceAccount == "" || acc.CredentialsFile != "/k.json" {
+		t.Errorf("Account() = %+v", acc)
+	}
+}
+
+func TestLoad_GCPOrganization(t *testing.T) {
+	path := writeConfig(t, "clouds:\n  gcp_organization:\n    organization_id: \"123\"\n    exclude_folders: [\"55\"]\n")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Clouds.GCPOrganization == nil || cfg.Clouds.GCPOrganization.OrganizationID != "123" || cfg.Clouds.GCPOrganization.ExcludeFolders[0] != "55" {
+		t.Errorf("gcp_organization = %+v", cfg.Clouds.GCPOrganization)
+	}
+}

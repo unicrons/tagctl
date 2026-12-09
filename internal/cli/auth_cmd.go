@@ -74,6 +74,7 @@ func init() {
 		addAWSAuthFlags(cmd)
 		addOrganizationFlags(cmd)
 		addGCPFlags(cmd)
+		addGCPDiscoveryFlags(cmd)
 		addKubernetesFlags(cmd)
 	}
 	authCmd.AddCommand(authCheckCmd, authWhoamiCmd)
@@ -81,10 +82,11 @@ func init() {
 
 // connection is one configured account or cluster and what connecting to it gave.
 type connection struct {
-	label    string
-	account  string
-	provider provider.Provider
-	err      error
+	label        string
+	providerName string
+	account      string
+	provider     provider.Provider
+	err          error
 }
 
 // connectEach connects to every configured account and cluster, keeping going
@@ -108,6 +110,11 @@ func connectEach(ctx context.Context, cfg *config.Config) []connection {
 		p, err := newGCPProvider(ctx, project)
 		conns = append(conns, connection{label: label, provider: p, err: err})
 	}
+	projects, err := gcpMembers(ctx, cfg)
+	if err != nil {
+		conns = append(conns, connection{label: providerGCP + " organization", err: err})
+	}
+	conns = append(conns, connectGCPMembers(ctx, projects)...)
 	for _, cluster := range cfg.Clouds.Kubernetes {
 		p, err := newKubernetesProvider(ctx, cluster)
 		conns = append(conns, connection{label: providerKubernetes + " " + cluster.Name, provider: p, err: err})
@@ -156,7 +163,7 @@ func prepareAuth(cmd *cobra.Command) (context.Context, context.CancelFunc, []con
 	if err != nil {
 		return nil, nil, nil, "", err
 	}
-	if cfg.Clouds.AWSOrganization == nil && !hasConfiguredProviders(cfg) {
+	if !hasConfiguredProviders(cfg) {
 		return nil, nil, nil, "", errors.New("no AWS account or Kubernetes cluster is configured; add one to tagctl.yaml or pass --profile or --context")
 	}
 	ctx, stop := signalContext()

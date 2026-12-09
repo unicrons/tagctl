@@ -193,7 +193,9 @@ tagctl scan k8s [flags]    # Kubernetes clusters only (alias: kubernetes)
 and take only its flags: `scan aws` has the AWS identity flags (`--profile`,
 `--role`, …) and `--region`/`--exclude-region`; `scan k8s` has
 `--kubeconfig`, `--context` and `--namespace`; `scan gcp` has `--project-id`,
-`--credentials-file`, `--impersonate-service-account` and `--region`. Every
+`--credentials-file`, `--impersonate-service-account`, `--region` and the
+discovery flags (`--organization-id`, `--folder-id`, `--exclude-project`,
+`--exclude-folder`). Every
 other flag below is shared. The entries of the other providers in
 `tagctl.yaml` are ignored, and the file needs no `clouds` section at all:
 without an AWS account, `scan aws` uses the SDK default chain; without a
@@ -271,6 +273,14 @@ tagctl scan k8s --context prod --namespace app
 
 <ParamField path="--impersonate-service-account" type="string">
   On `gcp`: service account e-mail to act as, on every project. The base identity needs `roles/iam.serviceAccountTokenCreator` on it
+</ParamField>
+
+<ParamField path="--organization-id, --folder-id" type="string">
+  On `gcp` (`scan`, `apply`, `auth`): scan every active project below this organization or folder (numeric id), nested folders included. `--project-id` then keeps only some, and `--credentials-file`, `--impersonate-service-account` and `--region` apply to every project. Sets `clouds.gcp_organization`; see [Every project of an organization or folder](/providers/gcp#every-project-of-an-organization-or-folder)
+</ParamField>
+
+<ParamField path="--exclude-project, --exclude-folder" type="string[]">
+  On `gcp`, with an organization or folder: leave these projects out; leave out the projects below these folders (numeric ids). Rejected without one
 </ParamField>
 
 <ParamField path="--region" type="string[]" default="every region">

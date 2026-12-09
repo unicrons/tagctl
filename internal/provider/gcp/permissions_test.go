@@ -33,8 +33,9 @@ func readRole(t *testing.T, file string) []string {
 // the permissions the provider declares, so neither drifts.
 func TestPermissionRoles_CoverProvider(t *testing.T) {
 	for file, want := range map[string][]string{
-		"tagctl-scan-role.yaml":  scanPermissions,
-		"tagctl-apply-role.yaml": applyPermissions,
+		"tagctl-scan-role.yaml":      scanPermissions,
+		"tagctl-apply-role.yaml":     applyPermissions,
+		"tagctl-discovery-role.yaml": discoveryPermissions,
 	} {
 		got := slices.Sorted(slices.Values(readRole(t, file)))
 		if !slices.Equal(got, slices.Sorted(slices.Values(want))) {

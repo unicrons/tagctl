@@ -189,7 +189,15 @@ that keeps the call on an `httptest` server. `CheckAccess` uses
 `projects.testIamPermissions` (`permissionTester`); `permissionTypes` must
 cover every role permission. CLI flags live in `internal/cli/gcp_flags.go`
 (`--project-id`, `--credentials-file`, `--impersonate-service-account`, and
-`--region` on `scan gcp` only, so an AWS `--region` never reaches GCP). `scanPermissions`/`applyPermissions` must
+`--region` on `scan gcp` only, so an AWS `--region` never reaches GCP).
+`clouds.gcp_organization` (or `--organization-id`/`--folder-id`) is expanded
+in `internal/cli/gcp_discovery.go` like the AWS organization:
+`gcp.DiscoverProjects` walks the hierarchy breadth-first (`hierarchyAPI`,
+excluded folders are not listed), `connectGCPMembers` uses the shared
+`connectBounded`, failures become `unreachableAccount{providerName: gcp}`, and
+`limitGCPOrganizationToPlan` keeps apply to the plan's projects. With an
+organization, `applyGCPOrganizationFlags` takes the GCP flags and
+`applyGCPFlags` is skipped. `scanPermissions`/`applyPermissions` must
 equal the custom roles in `permissions/gcp/`
 (`TestPermissionRoles_CoverProvider`). The CLI seam is `newGCPProvider`.
 

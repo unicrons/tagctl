@@ -1,0 +1,16 @@
+# Custom role for gcp_organization / --organization-id / --folder-id: list the
+# projects and folders below the organization or folder. Create it on the
+# organization and bind it there (or on the folder) to the identity that
+# scans; tagctlScan is still needed in every project.
+#
+#   gcloud iam roles create tagctlDiscovery --organization=ORG_ID \
+#     --file=permissions/gcp/tagctl-discovery-role.yaml
+#   gcloud organizations add-iam-policy-binding ORG_ID \
+#     --member=serviceAccount:tagctl-scan@PROJECT_ID.iam.gserviceaccount.com \
+#     --role=organizations/ORG_ID/roles/tagctlDiscovery
+title: tagctl discovery
+description: Lists the projects and folders below an organization or folder for tagctl.
+stage: GA
+includedPermissions:
+- resourcemanager.folders.list
+- resourcemanager.projects.list
