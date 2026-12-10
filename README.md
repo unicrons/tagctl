@@ -217,7 +217,7 @@ Run 'tagctl apply' to execute this plan.
 | `tagctl diff` | Compliance drift between two scans |
 | `tagctl normalize` | Tag values that are variants of one another |
 | `tagctl terraform` | Check a Terraform plan or state before apply |
-| `tagctl cost` | Spend your tags fail to account for |
+| `tagctl cost` | Spend your tags fail to account for (AWS Cost Explorer; `cost gcp` reads the Cloud Billing export) |
 | `tagctl evaluate` | Evaluate resources from external JSON (Prowler integration) |
 
 Each command feeds the next through `output/` (`--output-dir` names another

@@ -235,6 +235,11 @@ is lost; the window is one request long.
 IDs are full resource names, and `apply` refuses one in another project than the one it connected
 to.
 
+## Cost
+
+`tagctl cost gcp` reports how much spend each required label fails to account for, from the Cloud
+Billing export in BigQuery. See [tagctl cost](/commands#gcp-cloud-billing-export).
+
 ## Inheritance
 
 The scan records three parents for [`rules.inherit`](/rules#inheritance-rules): the project of
