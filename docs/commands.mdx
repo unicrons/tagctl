@@ -189,18 +189,20 @@ tagctl scan k8s [flags]    # Kubernetes clusters only (alias: kubernetes)
 
 ### Provider subcommands
 
-`tagctl scan aws`, `tagctl scan gcp` and `tagctl scan k8s` scan one provider
+`tagctl scan aws`, `tagctl scan azure`, `tagctl scan gcp` and `tagctl scan k8s` scan one provider
 and take only its flags: `scan aws` has the AWS identity flags (`--profile`,
 `--role`, …) and `--region`/`--exclude-region`; `scan k8s` has
 `--kubeconfig`, `--context` and `--namespace`; `scan gcp` has `--project-id`,
 `--credentials-file`, `--impersonate-service-account`, `--region` and the
 discovery flags (`--organization-id`, `--folder-id`, `--exclude-project`,
-`--exclude-folder`). Every
+`--exclude-folder`); `scan azure` has `--subscription-id`, `--location` and
+`--resource-group`. Every
 other flag below is shared. The entries of the other providers in
 `tagctl.yaml` are ignored, and the file needs no `clouds` section at all:
 without an AWS account, `scan aws` uses the SDK default chain; without a
 project, `scan gcp` uses Application Default Credentials and their project
-(or `GOOGLE_CLOUD_PROJECT`); without a cluster, `scan k8s` uses the
+(or `GOOGLE_CLOUD_PROJECT`); without a subscription, `scan azure` uses
+`AZURE_SUBSCRIPTION_ID`; without a cluster, `scan k8s` uses the
 kubeconfig's current context. The
 policy, rules and `ignore` sections apply as usual.
 
@@ -651,11 +653,12 @@ Apply the planned tag changes.
 ```bash
 tagctl apply [flags]        # the whole plan
 tagctl apply aws [flags]    # only the changes to AWS resources
+tagctl apply azure [flags]  # only the changes to Azure resources
 tagctl apply gcp [flags]    # only the changes to Google Cloud resources
 tagctl apply k8s [flags]    # only the changes to Kubernetes resources
 ```
 
-`apply aws`, `apply gcp` and `apply k8s` skip the changes of the other providers (counted
+`apply aws`, `apply azure`, `apply gcp` and `apply k8s` skip the changes of the other providers (counted
 on stderr: `Skipping N change(s) for providers other than …`) and take only
 their provider's flags, as the [scan subcommands](#provider-subcommands) do.
 
@@ -967,7 +970,7 @@ Resources must be provided as a JSON array:
 | `name` | No | Human-readable name |
 | `region` | No | Cloud region |
 | `account` | No | Cloud account ID |
-| `provider` | No | Cloud provider (`aws`, `gcp`, `azure`) |
+| `provider` | No | Cloud provider (`aws`, `gcp`, `azure`, `kubernetes`) |
 | `tags` | Yes | Map of tag key-value pairs |
 
 ### Output Format

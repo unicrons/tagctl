@@ -78,7 +78,7 @@ func (r *validationReport) checkClouds() {
 			continue
 		}
 		switch provider {
-		case providerAWS, "gcp", "azure", providerKubernetes:
+		case providerAWS, providerGCP, providerAzure, providerKubernetes:
 			cloudCount++
 		default:
 			r.addWarning("unknown cloud provider: %s", provider)
