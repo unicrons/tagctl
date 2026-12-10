@@ -11,6 +11,8 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+
+	"github.com/unicrons/tagctl/internal/config"
 )
 
 // fakeToken builds an unsigned JWT carrying the claims.
@@ -32,8 +34,12 @@ func (f fakeCred) GetToken(context.Context, policy.TokenRequestOptions) (azcore.
 func useCredential(t *testing.T, cred azcore.TokenCredential, err error) {
 	t.Helper()
 	original := newCredential
-	newCredential = func() (azcore.TokenCredential, string, error) { return cred, "test chain", err }
-	t.Cleanup(func() { newCredential = original })
+	resetCredentials()
+	newCredential = func(config.AzureAccount) (azcore.TokenCredential, string, error) { return cred, "test chain", err }
+	t.Cleanup(func() {
+		newCredential = original
+		resetCredentials()
+	})
 }
 
 func TestTokenIdentity(t *testing.T) {
@@ -77,18 +83,83 @@ func TestResolveSubscription(t *testing.T) {
 
 func TestFindCredentials(t *testing.T) {
 	useCredential(t, fakeCred{token: fakeToken(map[string]string{"upn": "ana@contoso.com", "tid": "tenant"})}, nil)
-	creds, err := findCredentials(context.Background())
+	creds, err := findCredentials(context.Background(), config.AzureAccount{})
 	if err != nil || creds.identity != "ana@contoso.com" || creds.tenant != "tenant" || creds.via != "test chain" {
 		t.Errorf("findCredentials() = %+v, %v", creds, err)
 	}
 
 	useCredential(t, fakeCred{err: errors.New("no login")}, nil)
-	if _, err = findCredentials(context.Background()); err == nil || !strings.Contains(err.Error(), "az login") {
+	if _, err = findCredentials(context.Background(), config.AzureAccount{}); err == nil || !strings.Contains(err.Error(), "az login") {
 		t.Errorf("error = %v, want the login hint", err)
 	}
 
 	useCredential(t, nil, errors.New("bad environment"))
-	if _, err = findCredentials(context.Background()); err == nil || !strings.Contains(err.Error(), "bad environment") {
+	if _, err = findCredentials(context.Background(), config.AzureAccount{}); err == nil || !strings.Contains(err.Error(), "bad environment") {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestNewCredential_Modes(t *testing.T) {
+	t.Setenv("AZURE_TENANT_ID", "")
+	t.Setenv("AZURE_CLIENT_ID", "")
+	tests := []struct {
+		account config.AzureAccount
+		via     string
+		wantErr bool
+	}{
+		{config.AzureAccount{}, "default credential chain", false},
+		{config.AzureAccount{Auth: config.AzureAuthCLI, TenantID: "contoso.onmicrosoft.com"}, "az cli", false},
+		{config.AzureAccount{Auth: config.AzureAuthBrowser, TenantID: "contoso.onmicrosoft.com"}, "browser login", false},
+		{config.AzureAccount{Auth: config.AzureAuthManagedIdentity}, "managed identity", false},
+		{config.AzureAccount{Auth: config.AzureAuthManagedIdentity, ManagedIdentityClientID: "11111111-2222-3333-4444-555555555555"}, "user-assigned managed identity", false},
+		{config.AzureAccount{Auth: config.AzureAuthServicePrincipalEnv}, "service principal (environment)", true},
+	}
+	for _, tt := range tests {
+		cred, via, err := newCredential(tt.account)
+		if via != tt.via || (err != nil) != tt.wantErr || (err == nil && cred == nil) {
+			t.Errorf("newCredential(%+v) = %v, %q, %v; want via %q, error %v", tt.account, cred, via, err, tt.via, tt.wantErr)
+		}
+	}
+}
+
+func TestFindCredentials_SharedPerAuth(t *testing.T) {
+	calls := 0
+	original := newCredential
+	resetCredentials()
+	newCredential = func(config.AzureAccount) (azcore.TokenCredential, string, error) {
+		calls++
+		return fakeCred{token: fakeToken(map[string]string{"upn": "ana@contoso.com"})}, "test", nil
+	}
+	t.Cleanup(func() {
+		newCredential = original
+		resetCredentials()
+	})
+
+	ctx := context.Background()
+	for _, account := range []config.AzureAccount{
+		{Subscription: "a", Auth: config.AzureAuthCLI},
+		{Subscription: "b", Auth: config.AzureAuthCLI},
+		{Subscription: "c", Auth: config.AzureAuthCLI, TenantID: "other.onmicrosoft.com"},
+	} {
+		if _, err := findCredentials(ctx, account); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 2 {
+		t.Errorf("credentials built %d times, want once per auth and tenant (2)", calls)
+	}
+}
+
+func TestLoginHint(t *testing.T) {
+	for auth, want := range map[string]string{
+		config.AzureAuthDefault:             "az login",
+		config.AzureAuthCLI:                 "az login",
+		config.AzureAuthServicePrincipalEnv: "AZURE_CLIENT_SECRET",
+		config.AzureAuthBrowser:             "tenant",
+		config.AzureAuthManagedIdentity:     "only available on Azure",
+	} {
+		if got := loginHint(auth); !strings.Contains(got, want) {
+			t.Errorf("loginHint(%q) = %q, want %q in it", auth, got, want)
+		}
 	}
 }

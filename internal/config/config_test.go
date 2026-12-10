@@ -605,6 +605,16 @@ func TestValidate_Azure(t *testing.T) {
 		{"display name location", []AzureAccount{{Locations: []string{"West Europe"}}}, "invalid location"},
 		{"group ending in a dot", []AzureAccount{{ResourceGroups: []string{"rg."}}}, "invalid resource group"},
 		{"group with a slash", []AzureAccount{{ResourceGroups: []string{"rg/x"}}}, "invalid resource group"},
+		{"az cli in a tenant", []AzureAccount{{Auth: AzureAuthCLI, TenantID: "contoso.onmicrosoft.com"}}, ""},
+		{"browser", []AzureAccount{{Auth: AzureAuthBrowser, TenantID: sub}}, ""},
+		{"user-assigned identity", []AzureAccount{{Auth: AzureAuthManagedIdentity, ManagedIdentityClientID: sub}}, ""},
+		{"unknown auth", []AzureAccount{{Auth: "password"}}, "invalid auth"},
+		{"browser without tenant", []AzureAccount{{Auth: AzureAuthBrowser}}, "browser needs tenant_id"},
+		{"bad tenant", []AzureAccount{{TenantID: "not a tenant"}}, "invalid tenant_id"},
+		{"sp_env with tenant", []AzureAccount{{Auth: AzureAuthServicePrincipalEnv, TenantID: sub}}, "AZURE_TENANT_ID"},
+		{"managed identity with tenant", []AzureAccount{{Auth: AzureAuthManagedIdentity, TenantID: sub}}, "tenant of the host"},
+		{"identity without its mode", []AzureAccount{{ManagedIdentityClientID: sub}}, "needs auth: managed_identity"},
+		{"identity not a GUID", []AzureAccount{{Auth: AzureAuthManagedIdentity, ManagedIdentityClientID: "tagctl"}}, "invalid managed_identity_client_id"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

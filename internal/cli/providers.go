@@ -174,14 +174,20 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 	}
 	providers = append(providers, unreachableOf(connectGCPMembers(ctx, projects))...)
 
-	for i, account := range cfg.Clouds.Azure {
-		log.Info("Providers: Initializing Azure provider %d/%d (subscription=%s)", i+1, len(cfg.Clouds.Azure), account.Subscription)
+	named, _ := azureEntries(cfg)
+	for i, account := range named {
+		log.Info("Providers: Initializing Azure provider %d/%d (subscription=%s)", i+1, len(named), account.Subscription)
 		p, azureErr := newAzureProvider(ctx, account)
 		if azureErr != nil {
 			return nil, fmt.Errorf("failed to initialize Azure provider for %s: %w", azureLabel(account), azureErr)
 		}
 		providers = append(providers, p)
 	}
+	subscriptions, err := azureMembers(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	providers = append(providers, unreachableOf(connectAzureMembers(ctx, subscriptions))...)
 
 	for i, cluster := range cfg.Clouds.Kubernetes {
 		log.Info("Providers: Initializing Kubernetes provider %d/%d (cluster=%s, context=%s)",

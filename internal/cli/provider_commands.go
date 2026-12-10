@@ -45,7 +45,7 @@ func defaultEntryNote(providerName string) string {
 	case providerGCP:
 		return "Without a project in the file, Application Default Credentials\nand their project (or GOOGLE_CLOUD_PROJECT) are used."
 	case providerAzure:
-		return "Without a subscription in the file, the Azure credential chain\n(az login, AZURE_CLIENT_ID and friends, managed identity) and\nAZURE_SUBSCRIPTION_ID are used."
+		return "Without a subscription in the file, every subscription the\nidentity can read (or AZURE_SUBSCRIPTION_ID) is used, with the Azure\ncredential chain unless an auth flag picks one credential."
 	default:
 		return "Without a cluster in the file, the kubeconfig's current context\nis used."
 	}
@@ -66,8 +66,8 @@ func deprecateProviderFlags(cmd *cobra.Command, register func(*cobra.Command), s
 
 // restrictToProvider drops the config entries of every provider but the one
 // selected. With no entry left for it, it adds the default one: the SDK chain
-// for AWS, Application Default Credentials for GCP, AZURE_SUBSCRIPTION_ID for
-// Azure, the kubeconfig's current context for Kubernetes. The provider
+// for AWS, Application Default Credentials for GCP, every readable
+// subscription for Azure, the kubeconfig's current context for Kubernetes. The provider
 // flags of the command are applied in between, so they can create the entry.
 func restrictToProvider(cfg *config.Config, providerName string, applyFlags func() error) error {
 	if providerName != "" {

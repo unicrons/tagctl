@@ -113,10 +113,10 @@ The CLI runs AWS and Kubernetes today. The state of each provider is in the
   every project of an organization or folder, and `auth check`. What is left
   is more types, and the parent relations `rules.inherit` needs.
 - **Azure**: started. `scan`, `plan` and `apply` cover every resource type
-  Resource Manager lists, and resource groups, with the Azure credential
-  chain. What is left is explicit authentication modes (Azure CLI, service
-  principal, managed identity, browser), every subscription the identity can
-  read, `auth check` and least-privilege custom roles.
+  Resource Manager lists, and resource groups, in every subscription an
+  identity can read, with the Azure CLI, a service principal, a managed
+  identity, a browser login or the default chain. What is left is
+  `auth check` and least-privilege custom roles.
 
 The evaluator, planner and report writers are cloud-agnostic, so a new
 provider implements `ListResources` and `ApplyTags` and inherits the rest.
