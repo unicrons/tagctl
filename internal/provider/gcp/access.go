@@ -33,6 +33,7 @@ func (r restResourceManager) TestPermissions(ctx context.Context, project string
 
 // permissionTypes maps each permission to the resource type it serves.
 var permissionTypes = map[string]string{
+	permissionSearchAssets:         "every type but instances, disks and buckets",
 	"compute.instances.list":       ResourceTypeInstance,
 	"compute.instances.get":        ResourceTypeInstance,
 	"compute.instances.setLabels":  ResourceTypeInstance,
@@ -79,7 +80,7 @@ func accessImpact(denied []string) []string {
 	for _, perm := range denied {
 		what := permissionTypes[perm]
 		target := &unwritable
-		if strings.HasSuffix(perm, ".list") {
+		if strings.HasSuffix(perm, ".list") || perm == permissionSearchAssets {
 			target = &skipped
 		}
 		if !slices.Contains(*target, what) {

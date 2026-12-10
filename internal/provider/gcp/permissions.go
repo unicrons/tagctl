@@ -1,10 +1,17 @@
 package gcp
 
+// permissionSearchAssets searches the resources of a project with Cloud
+// Asset Inventory.
+const permissionSearchAssets = "cloudasset.assets.searchAllResources"
+
 // Permissions each command needs. permissions/gcp ships them as custom
 // roles; TestPermissionRoles_CoverProvider keeps the two in step.
 var (
-	// scanPermissions lists the resources and their labels.
+	// scanPermissions search every resource type with Cloud Asset
+	// Inventory, and list instances, disks and buckets directly when the
+	// search is not available.
 	scanPermissions = []string{
+		permissionSearchAssets,
 		"compute.instances.list",
 		"compute.disks.list",
 		"storage.buckets.list",

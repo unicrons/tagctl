@@ -172,7 +172,12 @@ is AWS only and keeps its flags. The bare commands take no arguments
 ## GCP Provider
 
 `internal/provider/gcp` uses `google.golang.org/api` (REST) with Application
-Default Credentials (`findCredentials` seam). API calls sit behind
+Default Credentials (`findCredentials` seam). `ListResources` searches every
+type of `catalog` (`catalog.go`: Cloud Asset Inventory type → Terraform type)
+with one `searchAllResources` per project (`assetAPI`, `restAssets`, faked by
+`fakeAssets`); ids are full resource names (`//compute.googleapis.com/...`).
+When the search fails it falls back to `listDirect` and the error makes the
+scan partial. The direct listings and the writes sit behind
 `computeAPI` (instances and disks, zonal and regional, addressed by
 `computeRef`) and `storageAPI` (buckets): `restCompute`/`restStorage`
 implement them and are tested against `httptest` servers, the provider is
