@@ -18,8 +18,9 @@ import (
 var authCmd = &cobra.Command{
 	Use:   "auth",
 	Short: "Check the identities and permissions tagctl would use",
-	Long: `Auth resolves the credentials of every configured AWS account and Kubernetes
-cluster exactly as scan does, without listing any resource.
+	Long: `Auth resolves the credentials of every configured AWS account, GCP project,
+Azure subscription and Kubernetes cluster exactly as scan does, without
+listing any resource.
 
   tagctl auth whoami   the identity of each account and cluster
   tagctl auth check    the identity, then the permissions scan (and with
@@ -30,13 +31,19 @@ cluster exactly as scan does, without listing any resource.
 var authCheckCmd = &cobra.Command{
 	Use:   "check",
 	Short: "Check credentials and permissions before a scan or apply",
-	Long: `Check connects to every configured AWS account and Kubernetes cluster, then
-evaluates the permissions tagctl needs without calling them:
+	Long: `Check connects to every configured AWS account, GCP project, Azure
+subscription and Kubernetes cluster, then evaluates the permissions tagctl
+needs without calling them:
 
   AWS          every action of the shipped TagctlScan policy (plus TagctlApply
                with --apply), simulated with iam:SimulatePrincipalPolicy against
                the role or user in use. The identity needs that action on
                itself; without it only the identity is checked.
+  GCP          projects.testIamPermissions with the permissions of the
+               shipped custom roles.
+  Azure        the actions the identity's role assignments grant on the
+               subscription (Microsoft.Authorization/permissions), against
+               the shipped custom roles; deny assignments are not seen.
   Kubernetes   one SelfSubjectAccessReview per resource type and namespace:
                list (get for configured namespaces), and patch with --apply.
 
@@ -50,7 +57,8 @@ Examples:
   tagctl auth check
   tagctl auth check --apply
   tagctl auth check -p prod --role arn:aws:iam::123456789012:role/TagctlScan
-  tagctl auth check --context prod -o json`,
+  tagctl auth check --context prod -o json
+  tagctl auth check --subscription-id 00000000-0000-0000-0000-000000000000 --apply`,
 	Args: cobra.NoArgs,
 	RunE: runAuthCheck,
 }
@@ -58,8 +66,9 @@ Examples:
 var authWhoamiCmd = &cobra.Command{
 	Use:   "whoami",
 	Short: "Show the identity of every configured account and cluster",
-	Long: `Whoami connects to every configured AWS account and Kubernetes cluster and
-prints the same table scan prints before discovery, on stdout.
+	Long: `Whoami connects to every configured AWS account, GCP project, Azure
+subscription and Kubernetes cluster and prints the same table scan prints
+before discovery, on stdout.
 
 Examples:
   tagctl auth whoami

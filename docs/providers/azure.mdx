@@ -11,7 +11,7 @@ same way for every type.
 
 <Note>
   The Azure provider is new. It scans and tags whatever Resource Manager lists, in every
-  subscription an identity can read; `auth check` and least-privilege roles are on their way. See [provider status](/development#provider-status).
+  subscription an identity can read. See [provider status](/development#provider-status).
 </Note>
 
 ## Resource Types
@@ -152,20 +152,42 @@ The [targets table](/commands#targets-table) shows the identity of the token (th
 `app <client id>` for a service principal) before anything is read. See
 [Azure credentials](/credentials#azure-authentication).
 
-## Required Permissions
-
-| Command | Built-in role | What it grants |
-|---|---|---|
-| `scan` | **Reader** | `Microsoft.Resources/subscriptions/resources/read`, `.../resourceGroups/read` |
-| `apply` | **Tag Contributor** | `Microsoft.Resources/tags/*` plus the reads above, without access to the resources themselves |
+## Checking access
 
 ```bash
-az role assignment create --assignee <principal> --role "Tag Contributor" \
+tagctl auth check --subscription-id 00000000-0000-0000-0000-000000000000           # the scan role
+tagctl auth check --subscription-id 00000000-0000-0000-0000-000000000000 --apply   # and the apply role
+tagctl auth check --az-cli-auth                                                  # every subscription
+```
+
+`auth check` resolves the credentials exactly as `scan` does, then asks each subscription which
+actions the identity's role assignments grant there (`Microsoft.Authorization/permissions`, which
+needs no permission of its own). It matches them, wildcards and `NotActions` included, against the
+actions of the roles below, and says what a denial costs (`apply fails for: every resource`).
+Assignments on the subscription and on its management groups count, built-in roles too; deny
+assignments and conditions do not.
+
+## Required Permissions
+
+`permissions/azure/` ships two custom roles, kept equal to what the provider calls by a test:
+
+| Role file | Actions | For |
+|---|---|---|
+| `tagctl-scan-role.json` | `Microsoft.Resources/subscriptions/read`, `.../subscriptions/resources/read`, `.../subscriptions/resourceGroups/read`, `.../subscriptions/resourceGroups/resources/read` | `scan` |
+| `tagctl-apply-role.json` | `Microsoft.Resources/tags/read`, `Microsoft.Resources/tags/write` | `apply` |
+
+Set `AssignableScopes` to your subscriptions or a management group, then create and assign them:
+
+```bash
+az role definition create --role-definition @permissions/azure/tagctl-scan-role.json
+az role assignment create --assignee <principal> --role "tagctl Scan" \
   --scope /subscriptions/00000000-0000-0000-0000-000000000000
 ```
 
-Assign them on a management group to cover every subscription below it. `Tag Contributor` cannot
-change anything but tags, so it is the role to give the identity that applies.
+The built-in **Reader** also covers `scan`, and **Tag Contributor** covers `apply` (it adds the
+reads, without access to the resources themselves). Assign the roles on a management group to
+cover every subscription below it. Neither role can change anything but tags, so `tagctl Apply`
+is safe to give the identity that applies.
 
 ## How tags are written
 

@@ -79,7 +79,8 @@ clouds:
   # Azure subscriptions: every resource type Resource Manager lists, and the
   # resource groups. Credentials come from the Azure credential chain (az login,
   # AZURE_CLIENT_ID/AZURE_TENANT_ID/AZURE_CLIENT_SECRET, managed identity) or
-  # the mode in auth. Scan needs Reader, apply Tag Contributor.
+  # the mode in auth. Scan needs permissions/azure/tagctl-scan-role.json (or
+  # Reader), apply tagctl-apply-role.json (or Tag Contributor).
   # See docs/providers/azure.mdx.
   # azure:
   #   - subscription: 00000000-0000-0000-0000-000000000000   # omitted: every subscription the identity can read

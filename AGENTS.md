@@ -242,7 +242,12 @@ with `azure.DiscoverSubscriptions` (`subscriptionAPI`, or
 `AZURE_SUBSCRIPTION_ID`), connects through `connectBounded` and turns failures
 into `unreachableAccount`; `limitAzureToPlan` makes apply connect only to the
 plan's subscriptions. The CLI seams are `newAzureProvider` and
-`discoverAzureSubscriptions`.
+`discoverAzureSubscriptions`. `CheckAccess` reads the caller's permissions at
+the subscription (`Microsoft.Authorization/permissions` through `arm.Client`,
+`permissionLister`) and matches the actions with wildcards and `NotActions`
+(`allows`); `scanActions`/`applyActions` must equal the custom roles in
+`permissions/azure/` (`TestPermissionRoles_CoverProvider`) and each needs an
+`actionImpact` line.
 
 ## Auth Check
 
