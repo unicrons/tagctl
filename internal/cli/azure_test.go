@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/unicrons/tagctl/internal/config"
@@ -134,10 +135,14 @@ func TestApplyAzureFlags(t *testing.T) {
 }
 
 func TestInitProviders_Azure(t *testing.T) {
+	// initProviders connects the subscriptions in parallel.
+	var mu sync.Mutex
 	var seen []config.AzureAccount
 	original := newAzureProvider
 	newAzureProvider = func(_ context.Context, account config.AzureAccount) (provider.Provider, error) {
+		mu.Lock()
 		seen = append(seen, account)
+		mu.Unlock()
 		if account.Subscription == subB {
 			return nil, errors.New("no credentials")
 		}
@@ -268,10 +273,14 @@ func TestScanAzure_AuthFlags(t *testing.T) {
 }
 
 func TestInitProviders_AzureDiscovery(t *testing.T) {
+	// initProviders connects the subscriptions in parallel.
+	var mu sync.Mutex
 	var connected []string
 	original := newAzureProvider
 	newAzureProvider = func(_ context.Context, account config.AzureAccount) (provider.Provider, error) {
+		mu.Lock()
 		connected = append(connected, account.Subscription+"/"+account.Auth)
+		mu.Unlock()
 		if account.Subscription == subB {
 			return nil, errors.New("AuthorizationFailed")
 		}
@@ -288,7 +297,7 @@ func TestInitProviders_AzureDiscovery(t *testing.T) {
 	if len(*asked) != 1 || (*asked)[0].Auth != config.AzureAuthCLI {
 		t.Errorf("discovery asked with %+v, want the entry's auth", *asked)
 	}
-	if len(providers) != 2 || len(connected) != 2 || !strings.HasSuffix(connected[0], "/az_cli") {
+	if len(providers) != 2 || len(connected) != 2 || !strings.HasSuffix(connected[0], "/az_cli") || !strings.HasSuffix(connected[1], "/az_cli") {
 		t.Fatalf("providers = %d, connected %v", len(providers), connected)
 	}
 	if _, listErr := providers[1].ListResources(context.Background()); listErr == nil || !strings.Contains(listErr.Error(), "AuthorizationFailed") {
