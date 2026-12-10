@@ -1,5 +1,7 @@
 package gcp
 
+import "slices"
+
 // permissionSearchAssets searches the resources of a project with Cloud
 // Asset Inventory.
 const permissionSearchAssets = "cloudasset.assets.searchAllResources"
@@ -24,16 +26,25 @@ var (
 		"resourcemanager.projects.list",
 	}
 
-	// applyPermissions read the current labels and fingerprint, write
-	// them, and wait for the operation.
-	applyPermissions = []string{
-		"compute.instances.get",
-		"compute.instances.setLabels",
-		"compute.disks.get",
-		"compute.disks.setLabels",
-		"compute.zoneOperations.get",
-		"compute.regionOperations.get",
-		"storage.buckets.get",
-		"storage.buckets.update",
-	}
+	// applyPermissions read the current labels of every catalog type and
+	// write them, and wait for Compute Engine operations.
+	applyPermissions = catalogApplyPermissions()
 )
+
+// operationPermissions wait for the Compute Engine label operations.
+var operationPermissions = []string{
+	"compute.zoneOperations.get",
+	"compute.regionOperations.get",
+	"compute.globalOperations.get",
+}
+
+// catalogApplyPermissions lists the get and update permission of every
+// catalog type, and the operation permissions, sorted.
+func catalogApplyPermissions() []string {
+	perms := slices.Clone(operationPermissions)
+	for _, k := range catalog {
+		perms = append(perms, k.Get, k.Update)
+	}
+	slices.Sort(perms)
+	return slices.Compact(perms)
+}
