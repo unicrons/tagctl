@@ -107,11 +107,11 @@ The CLI runs AWS and Kubernetes today. The state of each provider is in the
   StatefulSets, DaemonSets, Jobs, CronJobs, services, namespaces, config maps
   and secrets, with annotations as an opt-in second tag source for values
   labels cannot hold.
-- **GCP**: started. `scan`, `plan` and `apply` cover Compute Engine
-  instances and disks and Cloud Storage buckets with Application Default
-  Credentials, a service account key or impersonation, every project of an
-  organization or folder, and `auth check`. What is left is more resource
-  types (GKE, Cloud SQL, Pub/Sub).
+- **GCP**: started. `scan` and `apply` cover 39 resource types (Cloud Asset
+  Inventory to find them, each service's API to label them), with
+  Application Default Credentials, a service account key or impersonation,
+  every project of an organization or folder, and `auth check`. What is left
+  is more types, and the parent relations `rules.inherit` needs.
 - **Azure**: started. `scan`, `plan` and `apply` cover every resource type
   Resource Manager lists, and resource groups, in every subscription an
   identity can read, with the Azure CLI, a service principal, a managed

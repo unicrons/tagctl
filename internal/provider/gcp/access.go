@@ -31,19 +31,23 @@ func (r restResourceManager) TestPermissions(ctx context.Context, project string
 	return resp.Permissions, nil
 }
 
-// permissionTypes maps each permission to the resource type it serves.
-var permissionTypes = map[string]string{
-	"compute.instances.list":       ResourceTypeInstance,
-	"compute.instances.get":        ResourceTypeInstance,
-	"compute.instances.setLabels":  ResourceTypeInstance,
-	"compute.disks.list":           ResourceTypeDisk,
-	"compute.disks.get":            ResourceTypeDisk,
-	"compute.disks.setLabels":      ResourceTypeDisk,
-	"compute.zoneOperations.get":   ResourceTypeInstance + " and zonal " + ResourceTypeDisk,
-	"compute.regionOperations.get": "regional " + ResourceTypeDisk,
-	"storage.buckets.list":         ResourceTypeBucket,
-	"storage.buckets.get":          ResourceTypeBucket,
-	"storage.buckets.update":       ResourceTypeBucket,
+// permissionTypes maps each permission to the resource types it serves.
+var permissionTypes = buildPermissionTypes()
+
+func buildPermissionTypes() map[string]string {
+	types := map[string]string{
+		permissionSearchAssets:         "every type but instances, disks and buckets",
+		"compute.instances.list":       ResourceTypeInstance,
+		"compute.disks.list":           ResourceTypeDisk,
+		"storage.buckets.list":         ResourceTypeBucket,
+		"compute.zoneOperations.get":   "zonal Compute Engine resources",
+		"compute.regionOperations.get": "regional Compute Engine resources",
+		"compute.globalOperations.get": "global Compute Engine resources",
+	}
+	for _, k := range catalog {
+		types[k.Get], types[k.Update] = k.Type, k.Type
+	}
+	return types
 }
 
 // CheckAccess asks the project which of the permissions scan (and with
@@ -79,7 +83,7 @@ func accessImpact(denied []string) []string {
 	for _, perm := range denied {
 		what := permissionTypes[perm]
 		target := &unwritable
-		if strings.HasSuffix(perm, ".list") {
+		if strings.HasSuffix(perm, ".list") || perm == permissionSearchAssets {
 			target = &skipped
 		}
 		if !slices.Contains(*target, what) {

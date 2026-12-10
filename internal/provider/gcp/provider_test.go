@@ -143,11 +143,11 @@ func TestListResources(t *testing.T) {
 		t.Fatalf("got %d resources, want 6: %v", len(resources), got)
 	}
 	want := map[string][3]string{
-		"web-1":     {"google_compute_instance", "zones/europe-west1-b/instances/web-1", "europe-west1-b"},
-		"data-1":    {"google_compute_disk", "zones/europe-west1-b/disks/data-1", "europe-west1-b"},
-		"replica-1": {"google_compute_disk", "regions/us-central1/disks/replica-1", "us-central1"},
-		"logs-eu":   {"google_storage_bucket", "buckets/logs-eu", "europe-west1"},
-		"assets":    {"google_storage_bucket", "buckets/assets", "eu"},
+		"web-1":     {"google_compute_instance", "//compute.googleapis.com/projects/my-project/zones/europe-west1-b/instances/web-1", "europe-west1-b"},
+		"data-1":    {"google_compute_disk", "//compute.googleapis.com/projects/my-project/zones/europe-west1-b/disks/data-1", "europe-west1-b"},
+		"replica-1": {"google_compute_disk", "//compute.googleapis.com/projects/my-project/regions/us-central1/disks/replica-1", "us-central1"},
+		"logs-eu":   {"google_storage_bucket", "//storage.googleapis.com/logs-eu", "europe-west1"},
+		"assets":    {"google_storage_bucket", "//storage.googleapis.com/assets", "eu"},
 	}
 	for name, w := range want {
 		r := resources[name]
@@ -296,7 +296,7 @@ func TestTagResource_InvalidLabelsWriteNothing(t *testing.T) {
 
 func TestApplyTags_ByID(t *testing.T) {
 	p, c, s := testProvider()
-	for _, id := range []string{"zones/us-central1-a/instances/batch-1", "regions/us-central1/disks/replica-1", "buckets/assets"} {
+	for _, id := range []string{"//compute.googleapis.com/projects/my-project/zones/us-central1-a/instances/batch-1", "//compute.googleapis.com/projects/my-project/regions/us-central1/disks/replica-1", "//storage.googleapis.com/assets"} {
 		if err := p.ApplyTags(context.Background(), id, map[string]string{"owner": "x"}); err != nil {
 			t.Fatalf("ApplyTags(%s) = %v", id, err)
 		}
@@ -304,7 +304,7 @@ func TestApplyTags_ByID(t *testing.T) {
 	if len(c.sets) != 2 || c.sets[0].ref != batchRef || c.sets[1].ref != replicaRef || len(s.patches) != 1 || s.patches[0].name != "assets" {
 		t.Errorf("writes = %+v %+v", c.sets, s.patches)
 	}
-	for _, bad := range []string{"web-1", "zones/z/disks", "buckets/a/b"} {
+	for _, bad := range []string{"web-1", "//compute.googleapis.com/projects/my-project/zones/z/disks", "//storage.googleapis.com/a/b", "zones/z/instances/web-1"} {
 		if err := p.ApplyTags(context.Background(), bad, map[string]string{"a": "b"}); err == nil || !strings.Contains(err.Error(), "invalid") {
 			t.Errorf("ApplyTags(%q) = %v", bad, err)
 		}
@@ -322,10 +322,10 @@ func TestUpdateLabels_Errors(t *testing.T) {
 	if err := p.TagResource(context.Background(), listed(t, p, "logs-eu"), map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "conditionNotMet") {
 		t.Errorf("stale metageneration: %v", err)
 	}
-	if err := p.TagResource(context.Background(), types.Resource{ID: "x", Type: "google_pubsub_topic"}, map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "cannot be labelled") {
+	if err := p.TagResource(context.Background(), types.Resource{ID: "x", Type: "google_dns_managed_zone"}, map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "cannot be labelled") {
 		t.Errorf("unsupported type: %v", err)
 	}
-	gone := types.Resource{ID: "zones/europe-west1-b/instances/gone", Type: ResourceTypeInstance}
+	gone := types.Resource{ID: "//compute.googleapis.com/projects/my-project/zones/europe-west1-b/instances/gone", Type: ResourceTypeInstance}
 	if err := p.TagResource(context.Background(), gone, map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("missing instance: %v", err)
 	}
@@ -351,14 +351,15 @@ func TestComputeRef(t *testing.T) {
 	if webRef.region() != "europe-west1" || replicaRef.region() != "us-central1" {
 		t.Error("computeRef.region")
 	}
-	got, err := parseComputeRef(replicaRef.String(), kindDisks)
+	got, err := parseComputeRef(computeID("my-project", replicaRef), kindDisks)
 	if err != nil || got != replicaRef {
 		t.Errorf("parseComputeRef(%s) = %+v, %v", replicaRef, got, err)
 	}
-	if _, err = parseComputeRef(webRef.String(), kindDisks); err == nil {
+	if _, err = parseComputeRef(computeID("my-project", webRef), kindDisks); err == nil {
 		t.Error("an instance id is not a disk id")
 	}
-	if resourceTypeOf("buckets/a") != ResourceTypeBucket || resourceTypeOf(dataRef.String()) != ResourceTypeDisk || resourceTypeOf(webRef.String()) != ResourceTypeInstance {
+	if resourceTypeOf("//storage.googleapis.com/a") != ResourceTypeBucket || resourceTypeOf(computeID("p", dataRef)) != ResourceTypeDisk ||
+		resourceTypeOf(computeID("p", webRef)) != ResourceTypeInstance || resourceTypeOf("buckets/a") != "" {
 		t.Error("resourceTypeOf")
 	}
 }
