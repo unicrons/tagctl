@@ -43,12 +43,17 @@ func (r computeRef) region() string {
 	return r.Location
 }
 
-// parseComputeRef splits a resource id of the given kind.
+// parseComputeRef splits the full resource name of a resource of the given
+// kind: //compute.googleapis.com/projects/<p>/zones/<zone>/<kind>/<name>.
 func parseComputeRef(id, kind string) (computeRef, error) {
-	parts := strings.Split(id, "/")
-	if len(parts) != 4 || (parts[0] != scopeZones && parts[0] != scopeRegions) || parts[2] != kind || parts[1] == "" || parts[3] == "" {
-		return computeRef{}, fmt.Errorf("invalid %s id %q, want zones/<zone>/%s/<name> or regions/<region>/%s/<name>", kind, id, kind, kind)
+	host, rest, ok := fullName(id)
+	parts := strings.Split(rest, "/")
+	if !ok || host != computeHost || len(parts) != 6 || parts[0] != "projects" ||
+		(parts[2] != scopeZones && parts[2] != scopeRegions) || parts[4] != kind || parts[3] == "" || parts[5] == "" {
+		return computeRef{}, fmt.Errorf("invalid %s id %q, want //%s/projects/<project>/zones/<zone>/%s/<name> or .../regions/<region>/%s/<name>",
+			kind, id, computeHost, kind, kind)
 	}
+	parts = parts[2:]
 	return computeRef{Scope: parts[0], Location: parts[1], Kind: parts[2], Name: parts[3]}, nil
 }
 

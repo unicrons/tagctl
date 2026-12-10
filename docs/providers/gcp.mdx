@@ -8,30 +8,53 @@ icon: 'google'
 the tags: tagctl reads a resource's `labels` and `apply` writes them back.
 
 <Note>
-  The GCP provider is new. It covers Compute Engine instances and disks and Cloud Storage buckets
-  today; more resource types and authentication modes are on their way. See [provider status](/development#provider-status).
+  The GCP provider is new. `scan` covers the 39 labelled resource types below; `apply` writes
+  labels on Compute Engine instances and disks and Cloud Storage buckets today, and on the others
+  soon. See [provider status](/development#provider-status).
 </Note>
 
 ## Resource Types
 
-| Resource | Type | Scanned by default |
-|----------|------|--------------------|
-| Compute Engine instance | `google_compute_instance` | Yes |
-| Compute Engine persistent disk (zonal and regional) | `google_compute_disk` | Yes |
-| Cloud Storage bucket | `google_storage_bucket` | Yes |
-
-Types are named as in the Terraform `google` provider, so a policy and a Terraform plan
+tagctl finds every resource with one Cloud Asset Inventory search per project
+(`searchAllResources`), which returns each resource with its labels whatever its service. Types are
+named as in the Terraform `google` provider, so a policy and a Terraform plan
 (`tagctl plan --from-terraform`) speak about the same resources. Plans from the `google` and
 `google-beta` providers are reported under the provider `gcp`.
 
-In reports, the **account** of a resource is its project id. Its **region** and ID depend on where it
-lives:
+| Service | Types |
+|---|---|
+| Compute Engine | `google_compute_instance`, `google_compute_disk` (zonal and regional), `google_compute_image`, `google_compute_snapshot`, `google_compute_address`, `google_compute_global_address`, `google_compute_forwarding_rule`, `google_compute_global_forwarding_rule`, `google_compute_vpn_tunnel`, `google_compute_ha_vpn_gateway`, `google_compute_external_vpn_gateway`, `google_compute_interconnect`, `google_compute_interconnect_attachment`, `google_compute_security_policy` |
+| Storage and databases | `google_storage_bucket`, `google_sql_database_instance`, `google_spanner_instance`, `google_bigtable_instance`, `google_alloydb_cluster`, `google_alloydb_instance`, `google_redis_instance`, `google_memcache_instance`, `google_filestore_instance` |
+| Data and analytics | `google_bigquery_dataset`, `google_bigquery_table`, `google_dataproc_cluster`, `google_composer_environment`, `google_data_fusion_instance` |
+| Containers and serverless | `google_container_cluster`, `google_cloudfunctions2_function`, `google_artifact_registry_repository`, `google_workflows_workflow`, `google_eventarc_trigger` |
+| Messaging | `google_pubsub_topic`, `google_pubsub_subscription` |
+| Security | `google_secret_manager_secret`, `google_kms_crypto_key`, `google_certificate_manager_certificate` |
+| Projects | `google_project` (the project's own labels) |
 
-| Resource | Region | ID |
-|---|---|---|
-| Instance, zonal disk | the zone (`europe-west1-b`) | `zones/<zone>/instances/<name>`, `zones/<zone>/disks/<name>` |
-| Regional disk | the region | `regions/<region>/disks/<name>` |
-| Bucket | its location, lowercased (`europe-west1`, `eu`, `nam4`) | `buckets/<name>` |
+In reports, the **account** of a resource is its project id, its **region** its location as Cloud
+Asset Inventory reports it (a zone such as `europe-west1-b`, a region, `global`, or a multi-region
+such as `eu`), and its **ID** its full resource name
+(`//compute.googleapis.com/projects/my-project/zones/europe-west1-b/instances/web-1`,
+`//storage.googleapis.com/my-bucket`), as `gcloud asset search-all-resources` prints it.
+
+### Cloud Asset Inventory
+
+The search needs the Cloud Asset API enabled in the project, and
+`cloudasset.assets.searchAllResources` (in the shipped scan role, or `roles/cloudasset.viewer`):
+
+```bash
+gcloud services enable cloudasset.googleapis.com --project my-project
+```
+
+With user credentials, the API is billed to the quota project of the gcloud login
+(`gcloud auth application-default set-quota-project my-project`).
+
+When the search fails (the API disabled, the permission missing), tagctl lists Compute Engine
+instances and disks and Cloud Storage buckets with their own APIs instead, says why in the error,
+and the scan is partial (exit 2, or 0 with `--allow-partial`).
+
+The inventory is updated within minutes of a change, so a resource created or relabelled just
+before a scan can be missing or show its old labels.
 
 ## Configuration
 
@@ -61,9 +84,9 @@ clouds:
 
 <ParamField path="regions" type="string[]">
   Regions to scan (`europe-west1`, not a zone). A zonal resource is kept when its zone is in one
-  of them, a bucket when its location is one of them: a multi-region (`eu`, `us`) or dual-region
-  (`nam4`) bucket matches none, so it is only scanned when `regions` is omitted. Omit it to scan
-  every region.
+  of them, any other when its location is one of them: a `global` resource or a multi-region (`eu`,
+  `us`) or dual-region (`nam4`) one matches none, so it is only scanned when `regions` is omitted.
+  Omit it to scan every region.
 </ParamField>
 
 Without a `clouds.gcp` entry, `tagctl scan gcp` scans the default project with the default
@@ -168,7 +191,7 @@ the organization, but not grants on a single resource, IAM conditions or deny po
 
 | Role file | Permissions | For |
 |---|---|---|
-| `tagctl-scan-role.yaml` | `compute.instances.list`, `compute.disks.list`, `storage.buckets.list` | `scan` |
+| `tagctl-scan-role.yaml` | `cloudasset.assets.searchAllResources`, and `compute.instances.list`, `compute.disks.list`, `storage.buckets.list` for when the search fails | `scan` |
 | `tagctl-discovery-role.yaml` | `resourcemanager.projects.list`, `resourcemanager.folders.list` | `gcp_organization`, on the organization or folder |
 | `tagctl-apply-role.yaml` | `compute.instances.get`, `compute.instances.setLabels`, `compute.disks.get`, `compute.disks.setLabels`, `compute.zoneOperations.get`, `compute.regionOperations.get`, `storage.buckets.get`, `storage.buckets.update` | `apply` |
 
@@ -181,7 +204,7 @@ gcloud projects add-iam-policy-binding my-project \
 ```
 
 Create the roles with `--organization=ORG_ID` to define them once for every project. The
-predefined `roles/compute.viewer` plus `roles/storage.bucketViewer` also cover `scan`.
+predefined `roles/cloudasset.viewer` also covers `scan`.
 
 <Warning>
   `storage.buckets.update` lets its holder change any bucket setting, not only labels: grant
@@ -213,7 +236,7 @@ run `scan` and `plan` again.
 
 - **Label syntax is checked before the API call.** `apply` fails every change of a resource whose
   plan holds an invalid label, names the label in the error and sends nothing for that resource.
-- **What cannot be read makes the scan partial** (`--allow-partial` accepts it): zones or regions
-  the API reports as unreachable, and a resource type the API refuses (Compute Engine disabled in
-  the project, a missing permission). The other types are still scanned, and the error names what
-  was missed.
+- **What cannot be read makes the scan partial** (`--allow-partial` accepts it): a Cloud Asset
+  Inventory search that fails (then only instances, disks and buckets are scanned), and, in that
+  case, zones or regions the Compute Engine API reports as unreachable. The error names what was
+  missed.

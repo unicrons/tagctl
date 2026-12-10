@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	cloudasset "google.golang.org/api/cloudasset/v1"
 	crm "google.golang.org/api/cloudresourcemanager/v3"
 	compute "google.golang.org/api/compute/v1"
 	"google.golang.org/api/option"
@@ -45,6 +47,10 @@ type Provider struct {
 	compute computeAPI
 	storage storageAPI
 
+	// assets lists every catalog type in one search; without it (tests) the
+	// Compute Engine and Cloud Storage listings are used.
+	assets assetAPI
+
 	// permissions backs CheckAccess.
 	permissions permissionTester
 
@@ -74,12 +80,17 @@ func New(ctx context.Context, account config.GCPAccount) (*Provider, error) {
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "create_storage_client", project, err)
 	}
+	assetSvc, err := cloudasset.NewService(ctx, opts...)
+	if err != nil {
+		return nil, provider.NewProviderError(providerName, "create_asset_client", project, err)
+	}
 	crmSvc, err := crm.NewService(ctx, opts...)
 	if err != nil {
 		return nil, provider.NewProviderError(providerName, "create_resource_manager_client", project, err)
 	}
 	p := NewWithClients(project, account.Regions, restCompute{svc: computeSvc}, restStorage{svc: storageSvc})
 	p.permissions = restResourceManager{svc: crmSvc}
+	p.assets = restAssets{svc: assetSvc}
 	p.identity, p.via = creds.identity, creds.via
 	log.Info("GCP: Connected to project %s as %s (%s)", project, creds.identity, creds.via)
 	return p, nil
@@ -108,10 +119,40 @@ func (p *Provider) Target() provider.Target {
 	}
 }
 
-// ListResources lists the labelled resource types of the project. A type or
-// location that cannot be read makes the result partial; the others are
-// still returned.
+// ListResources lists every catalog type of the project with Cloud Asset
+// Inventory. When the search fails (the API is disabled, the permission is
+// missing) it falls back to listing Compute Engine instances and disks and
+// Cloud Storage buckets directly, and the result is partial.
 func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) {
+	if p.assets == nil {
+		return p.listDirect(ctx)
+	}
+	var resources []types.Resource
+	err := p.assets.Search(ctx, p.project, assetTypes(), func(a asset) {
+		kind, ok := kindOfAsset(a.AssetType)
+		if ok && p.inScope(locationRegion(a.Location)) {
+			name := a.DisplayName
+			if name == "" {
+				name = shortName(a.Name)
+			}
+			resources = append(resources, p.resource(kind.Type, a.Name, name, a.Location, a.Labels, a.Created))
+		}
+	})
+	if err == nil {
+		log.Debug("GCP: %d resource(s) in project %s", len(resources), p.project)
+		return resources, nil
+	}
+	log.Error("GCP: Cloud Asset Inventory search failed in project %s, listing instances, disks and buckets only: %v", p.project, err)
+	direct, directErr := p.listDirect(ctx)
+	searchErr := provider.NewProviderError(providerName, "search_all_resources", p.project,
+		fmt.Errorf("%w (enable cloudasset.googleapis.com and grant cloudasset.assets.searchAllResources; only instances, disks and buckets were scanned)", err))
+	return direct, errors.Join(searchErr, directErr)
+}
+
+// listDirect lists the Compute Engine instances and disks and the Cloud
+// Storage buckets with their own APIs. A type or location that cannot be read
+// makes the result partial; the others are still returned.
+func (p *Provider) listDirect(ctx context.Context) ([]types.Resource, error) {
 	var resources []types.Resource
 	var errs []error
 	for _, resourceType := range slices.Sorted(maps.Keys(computeKinds)) {
@@ -142,14 +183,25 @@ func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) 
 	return resources, errors.Join(errs...)
 }
 
+// locationRegion is the region of a location: the region of a zone, else the
+// location itself (a region, global, or a multi-region such as eu).
+func locationRegion(location string) string {
+	if zonePattern.MatchString(location) {
+		return zoneRegion(location)
+	}
+	return location
+}
+
+var zonePattern = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+-[a-z]$`)
+
 // inScope reports whether a region is one of the configured regions. A
-// multi-region or dual-region bucket location (eu, nam4) matches none.
+// multi-region or dual-region location (eu, nam4) or global matches none.
 func (p *Provider) inScope(region string) bool {
 	return len(p.regions) == 0 || slices.Contains(p.regions, region)
 }
 
 func (p *Provider) computeResource(resourceType string, l labeled) types.Resource {
-	return p.resource(resourceType, l.Ref.String(), l.Ref.Name, l.Ref.Location, l.Labels, l.Created)
+	return p.resource(resourceType, computeID(p.project, l.Ref), l.Ref.Name, l.Ref.Location, l.Labels, l.Created)
 }
 
 func (p *Provider) bucketResource(b bucket) types.Resource {
@@ -175,33 +227,55 @@ func (p *Provider) resource(resourceType, id, name, location string, labels map[
 	return r
 }
 
-// bucketID is the resource id of a bucket: buckets/<name>.
-func bucketID(name string) string { return "buckets/" + name }
+// Hosts of the full resource names tagctl writes through their own APIs.
+const (
+	computeHost = "compute.googleapis.com"
+	storageHost = "storage.googleapis.com"
+)
+
+// bucketID is the full resource name of a bucket: //storage.googleapis.com/<name>.
+func bucketID(name string) string { return "//" + storageHost + "/" + name }
 
 // parseBucketID splits a bucketID.
 func parseBucketID(id string) (string, error) {
-	name, ok := strings.CutPrefix(id, "buckets/")
-	if !ok || name == "" || strings.Contains(name, "/") {
-		return "", fmt.Errorf("invalid bucket id %q, want buckets/<name>", id)
+	host, name, ok := fullName(id)
+	if !ok || host != storageHost || strings.Contains(name, "/") {
+		return "", fmt.Errorf("invalid bucket id %q, want //%s/<name>", id, storageHost)
 	}
 	return name, nil
 }
 
-// resourceTypeOf infers the type from an id, for ApplyTags.
+// computeID is the full resource name of a Compute Engine resource:
+// //compute.googleapis.com/projects/<project>/zones/<zone>/instances/<name>.
+func computeID(project string, ref computeRef) string {
+	return "//" + computeHost + "/projects/" + project + "/" + ref.String()
+}
+
+// resourceTypeOf infers the type from a full resource name, for ApplyTags.
 func resourceTypeOf(id string) string {
+	host, rest, ok := fullName(id)
 	switch {
-	case strings.HasPrefix(id, "buckets/"):
+	case !ok:
+		return ""
+	case host == storageHost:
 		return ResourceTypeBucket
-	case strings.Contains(id, "/"+kindDisks+"/"):
+	case host == computeHost && strings.Contains(rest, "/"+kindDisks+"/"):
 		return ResourceTypeDisk
-	default:
+	case host == computeHost && strings.Contains(rest, "/"+kindInstances+"/"):
 		return ResourceTypeInstance
+	default:
+		return ""
 	}
 }
 
 // ApplyTags sets labels on the resource with that id.
 func (p *Provider) ApplyTags(ctx context.Context, resourceID string, tags map[string]string) error {
-	return p.TagResource(ctx, types.Resource{ID: resourceID, Type: resourceTypeOf(resourceID)}, tags)
+	resourceType := resourceTypeOf(resourceID)
+	if resourceType == "" {
+		return provider.NewProviderError(providerName, "set_labels", resourceID,
+			fmt.Errorf("invalid id %q, want the full resource name of an instance, disk or bucket", resourceID))
+	}
+	return p.TagResource(ctx, types.Resource{ID: resourceID, Type: resourceType}, tags)
 }
 
 // TagResource sets labels on a resource, keeping the others.

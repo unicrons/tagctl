@@ -9,9 +9,10 @@
 # Use --organization=ORG_ID instead of --project to define it once for every
 # project.
 title: tagctl scan
-description: Lists Google Cloud resources and their labels for tagctl.
+description: Searches Google Cloud resources and their labels for tagctl.
 stage: GA
 includedPermissions:
+- cloudasset.assets.searchAllResources
 - compute.instances.list
 - compute.disks.list
 - storage.buckets.list
