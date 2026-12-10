@@ -11,12 +11,11 @@ icon: 'code'
 | **AWS** | Supported | 106 resource types, see [AWS provider](/providers/aws) |
 | **Kubernetes** | Supported | Pods, deployments, stateful sets, daemon sets, jobs, cron jobs, services, namespaces, config maps and (opt-in) secrets; labels are the tags, and annotations with `annotations: true` for values labels cannot hold (e-mail addresses). No other resource type is scanned. See [Kubernetes provider](/providers/kubernetes) |
 | **GCP** | Started | 39 resource types scanned with Cloud Asset Inventory and labelled through each service's API; labels are the tags; Application Default Credentials, key files and impersonation; organization and folder discovery; `auth check`. See [GCP provider](/providers/gcp) |
-| **Azure** | Not started | `clouds.azure` is a reserved config key with no provider behind it |
+| **Azure** | Started | Every resource type Resource Manager lists, and resource groups, through the Tags API; Azure CLI, service principal, browser, managed identity or the default chain; every readable subscription, or chosen subscriptions, locations and resource groups. See [Azure provider](/providers/azure) |
 
-`tagctl validate` counts an `azure` entry as a configured cloud, but every
-other command scans and applies only `clouds.aws`, `clouds.gcp` and
-`clouds.kubernetes`. A file with none of them makes `scan` show demo data and
-`apply` simulate its changes.
+A file with no `clouds.aws`, `clouds.gcp`, `clouds.azure` or
+`clouds.kubernetes` entry makes `scan` show demo data and `apply` simulate its
+changes.
 
 Contributions are welcome. See [Roadmap](/roadmap#providers) for what is left.
 

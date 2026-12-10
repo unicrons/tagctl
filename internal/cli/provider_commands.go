@@ -44,6 +44,8 @@ func defaultEntryNote(providerName string) string {
 		return "Without an AWS account in the file, the SDK default chain\n(AWS_PROFILE, exported keys, SSO, instance role) identifies one."
 	case providerGCP:
 		return "Without a project in the file, Application Default Credentials\nand their project (or GOOGLE_CLOUD_PROJECT) are used."
+	case providerAzure:
+		return "Without a subscription in the file, every subscription the\nidentity can read (or AZURE_SUBSCRIPTION_ID) is used, with the Azure\ncredential chain unless an auth flag picks one credential."
 	default:
 		return "Without a cluster in the file, the kubeconfig's current context\nis used."
 	}
@@ -64,23 +66,12 @@ func deprecateProviderFlags(cmd *cobra.Command, register func(*cobra.Command), s
 
 // restrictToProvider drops the config entries of every provider but the one
 // selected. With no entry left for it, it adds the default one: the SDK chain
-// for AWS, the kubeconfig's current context for Kubernetes. The provider
+// for AWS, Application Default Credentials for GCP, every readable
+// subscription for Azure, the kubeconfig's current context for Kubernetes. The provider
 // flags of the command are applied in between, so they can create the entry.
 func restrictToProvider(cfg *config.Config, providerName string, applyFlags func() error) error {
-	switch providerName {
-	case providerAWS:
-		cfg.Clouds.Kubernetes = nil
-		cfg.Clouds.GCP = nil
-		cfg.Clouds.GCPOrganization = nil
-	case providerGCP:
-		cfg.Clouds.AWS = nil
-		cfg.Clouds.AWSOrganization = nil
-		cfg.Clouds.Kubernetes = nil
-	case providerKubernetes:
-		cfg.Clouds.AWS = nil
-		cfg.Clouds.AWSOrganization = nil
-		cfg.Clouds.GCP = nil
-		cfg.Clouds.GCPOrganization = nil
+	if providerName != "" {
+		keepOnly(cfg, providerName)
 	}
 	if err := applyFlags(); err != nil {
 		return err
@@ -95,6 +86,10 @@ func restrictToProvider(cfg *config.Config, providerName string, applyFlags func
 		if len(cfg.Clouds.GCP) == 0 && cfg.Clouds.GCPOrganization == nil {
 			cfg.Clouds.GCP = []config.GCPAccount{{}}
 		}
+	case providerAzure:
+		if len(cfg.Clouds.Azure) == 0 {
+			cfg.Clouds.Azure = []config.AzureAccount{{}}
+		}
 	case providerKubernetes:
 		if len(cfg.Clouds.Kubernetes) == 0 {
 			clusters, err := clustersFromFlags(kubernetesFlags{})
@@ -107,6 +102,24 @@ func restrictToProvider(cfg *config.Config, providerName string, applyFlags func
 		return nil
 	}
 	return cfg.Validate()
+}
+
+// keepOnly drops the config entries of every provider but providerName.
+func keepOnly(cfg *config.Config, providerName string) {
+	if providerName != providerAWS {
+		cfg.Clouds.AWS = nil
+		cfg.Clouds.AWSOrganization = nil
+	}
+	if providerName != providerGCP {
+		cfg.Clouds.GCP = nil
+		cfg.Clouds.GCPOrganization = nil
+	}
+	if providerName != providerAzure {
+		cfg.Clouds.Azure = nil
+	}
+	if providerName != providerKubernetes {
+		cfg.Clouds.Kubernetes = nil
+	}
 }
 
 // onlyProviderChanges keeps the plan changes of one provider and counts the

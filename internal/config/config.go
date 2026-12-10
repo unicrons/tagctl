@@ -481,10 +481,130 @@ func (c *Config) validateGCP() error {
 	return nil
 }
 
-// AzureAccount represents an Azure subscription configuration.
+// AzureResourceGroup is the type of a resource group, named as in the
+// Terraform azurerm provider.
+const AzureResourceGroup = "azurerm_resource_group"
+
+// Azure authentication modes, the auth key of a clouds.azure entry.
+const (
+	// AzureAuthDefault is DefaultAzureCredential: environment, workload
+	// identity, managed identity, then the Azure CLI and Developer CLI.
+	AzureAuthDefault = ""
+	// AzureAuthCLI is the az login session.
+	AzureAuthCLI = "az_cli"
+	// AzureAuthServicePrincipalEnv is a service principal from AZURE_TENANT_ID,
+	// AZURE_CLIENT_ID and AZURE_CLIENT_SECRET (or AZURE_CLIENT_CERTIFICATE_PATH).
+	AzureAuthServicePrincipalEnv = "sp_env"
+	// AzureAuthBrowser is an interactive login in the browser; needs tenant_id.
+	AzureAuthBrowser = "browser"
+	// AzureAuthManagedIdentity is the identity of the VM, App Service or
+	// container tagctl runs on.
+	AzureAuthManagedIdentity = "managed_identity"
+)
+
+// AzureAuthModes are the values auth accepts.
+var AzureAuthModes = []string{AzureAuthCLI, AzureAuthServicePrincipalEnv, AzureAuthBrowser, AzureAuthManagedIdentity}
+
+// AzureAccount is one Azure subscription, or every subscription an identity
+// can read. Credentials come from the environment, the Azure CLI or the host;
+// none are read from this file.
 type AzureAccount struct {
-	// Subscription ID.
+	// Subscription is the subscription id (a GUID). Empty means the one in
+	// AZURE_SUBSCRIPTION_ID, else every subscription the identity can read.
 	Subscription string `yaml:"subscription" mapstructure:"subscription"`
+
+	// Auth picks one credential instead of the default chain: az_cli,
+	// sp_env, browser or managed_identity.
+	Auth string `yaml:"auth" mapstructure:"auth"`
+
+	// TenantID is the Entra ID tenant (a GUID or a domain such as
+	// contoso.onmicrosoft.com) to sign in to. Required with auth: browser.
+	TenantID string `yaml:"tenant_id" mapstructure:"tenant_id"`
+
+	// ManagedIdentityClientID picks a user-assigned managed identity by its
+	// client id; empty means the system-assigned one.
+	ManagedIdentityClientID string `yaml:"managed_identity_client_id" mapstructure:"managed_identity_client_id"`
+
+	// Locations limits the scan to these locations (westeurope, eastus).
+	// Empty means every location. Resource groups are filtered by their own
+	// location.
+	Locations []string `yaml:"locations" mapstructure:"locations"`
+
+	// ResourceGroups limits the scan to these resource groups and what they
+	// hold. Empty means the whole subscription.
+	ResourceGroups []string `yaml:"resource_groups" mapstructure:"resource_groups"`
+}
+
+var (
+	azureSubscriptionPattern  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	azureLocationPattern      = regexp.MustCompile(`^[a-z][a-z0-9]{1,40}$`)
+	azureResourceGroupPattern = regexp.MustCompile(`^[-\w._()]{1,90}$`)
+	azureTenantDomainPattern  = regexp.MustCompile(`^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$`)
+)
+
+// validateAuth checks the authentication keys of an entry.
+func (a AzureAccount) validateAuth() error {
+	if a.Auth != AzureAuthDefault && !slices.Contains(AzureAuthModes, a.Auth) {
+		return fmt.Errorf("invalid auth %q, want one of %s", a.Auth, strings.Join(AzureAuthModes, ", "))
+	}
+	if a.TenantID != "" && !azureSubscriptionPattern.MatchString(a.TenantID) && !azureTenantDomainPattern.MatchString(a.TenantID) {
+		return fmt.Errorf("invalid tenant_id %q, want a GUID or a domain such as contoso.onmicrosoft.com", a.TenantID)
+	}
+	switch a.Auth {
+	case AzureAuthBrowser:
+		if a.TenantID == "" {
+			return errors.New("auth: browser needs tenant_id")
+		}
+	case AzureAuthServicePrincipalEnv:
+		if a.TenantID != "" {
+			return errors.New("auth: sp_env takes the tenant from AZURE_TENANT_ID, not tenant_id")
+		}
+	case AzureAuthManagedIdentity:
+		if a.TenantID != "" {
+			return errors.New("auth: managed_identity signs in to the tenant of the host, not tenant_id")
+		}
+	}
+	if a.ManagedIdentityClientID != "" {
+		if a.Auth != AzureAuthManagedIdentity {
+			return errors.New("managed_identity_client_id needs auth: managed_identity")
+		}
+		if !azureSubscriptionPattern.MatchString(a.ManagedIdentityClientID) {
+			return fmt.Errorf("invalid managed_identity_client_id %q, want a client id (a GUID)", a.ManagedIdentityClientID)
+		}
+	}
+	return nil
+}
+
+// validateAzure checks the clouds.azure entries.
+func (c *Config) validateAzure() error {
+	seen := map[string]bool{}
+	for i, acc := range c.Clouds.Azure {
+		if acc.Subscription != "" && !azureSubscriptionPattern.MatchString(acc.Subscription) {
+			return fmt.Errorf("azure[%d]: invalid subscription %q, want a subscription id (a GUID)", i, acc.Subscription)
+		}
+		if err := acc.validateAuth(); err != nil {
+			return fmt.Errorf("azure[%d]: %w", i, err)
+		}
+		key := strings.ToLower(acc.Subscription)
+		if seen[key] {
+			if acc.Subscription == "" {
+				return fmt.Errorf("azure[%d]: only one entry may omit subscription, since it stands for every subscription the identity can read", i)
+			}
+			return fmt.Errorf("azure[%d]: subscription %q is listed twice", i, acc.Subscription)
+		}
+		seen[key] = true
+		for _, location := range acc.Locations {
+			if !azureLocationPattern.MatchString(location) {
+				return fmt.Errorf("azure[%d]: invalid location %q, want a location name such as westeurope (lowercase, no spaces)", i, location)
+			}
+		}
+		for _, group := range acc.ResourceGroups {
+			if !azureResourceGroupPattern.MatchString(group) || strings.HasSuffix(group, ".") {
+				return fmt.Errorf("azure[%d]: invalid resource group %q", i, group)
+			}
+		}
+	}
+	return nil
 }
 
 // PolicyConfig defines tag requirements.
@@ -734,6 +854,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateGCP(); err != nil {
+		return err
+	}
+	if err := c.validateAzure(); err != nil {
 		return err
 	}
 	if c.Clouds.GCPOrganization != nil {

@@ -112,13 +112,24 @@ var scanGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Sca
 		addGCPRegionFlag(cmd)
 	})
 
+// scanAzureCmd scans the Azure subscriptions only.
+var scanAzureCmd = newProviderCommand(providerAzure, "azure", []string{"az"}, "Scan Azure subscriptions only", `  tagctl scan azure
+  tagctl scan azure --subscription-id 00000000-0000-0000-0000-000000000000 --location westeurope
+  tagctl scan azure --resource-group rg-web --resource-group rg-data
+  tagctl scan azure --az-cli-auth --tenant-id contoso.onmicrosoft.com
+  tagctl scan azure --browser-auth --tenant-id 00000000-0000-0000-0000-000000000000`,
+	runScan, addScanFlags, func(cmd *cobra.Command) {
+		addAzureFlags(cmd)
+		addAzureScopeFlags(cmd)
+	})
+
 func init() {
 	scanCmd.Args = cobra.NoArgs
 	addScanFlags(scanCmd)
 	addRegionFlags(scanCmd)
 	deprecateProviderFlags(scanCmd, addAWSAuthFlags, "aws")
 	deprecateProviderFlags(scanCmd, addKubernetesFlags, "k8s")
-	scanCmd.AddCommand(scanAWSCmd, scanGCPCmd, scanKubernetesCmd)
+	scanCmd.AddCommand(scanAWSCmd, scanAzureCmd, scanGCPCmd, scanKubernetesCmd)
 }
 
 // addScanFlags registers the flags scan shares with its provider subcommands.

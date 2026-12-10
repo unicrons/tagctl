@@ -84,12 +84,18 @@ var applyGCPCmd = newProviderCommand(providerGCP, "gcp", []string{"google"}, "Ap
 		addGCPDiscoveryFlags(cmd)
 	})
 
+// applyAzureCmd applies the plan changes of Azure resources only.
+var applyAzureCmd = newProviderCommand(providerAzure, "azure", []string{"az"}, "Apply the planned changes to Azure resources only", `  tagctl apply azure
+  tagctl apply azure --subscription-id 00000000-0000-0000-0000-000000000000
+  tagctl apply azure --sp-env-auth`,
+	runApply, addApplyFlags, addAzureFlags)
+
 func init() {
 	applyCmd.Args = cobra.NoArgs
 	addApplyFlags(applyCmd)
 	deprecateProviderFlags(applyCmd, addAWSAuthFlags, "aws")
 	deprecateProviderFlags(applyCmd, addKubernetesFlags, "k8s")
-	applyCmd.AddCommand(applyAWSCmd, applyGCPCmd, applyKubernetesCmd)
+	applyCmd.AddCommand(applyAWSCmd, applyAzureCmd, applyGCPCmd, applyKubernetesCmd)
 }
 
 // addApplyFlags registers the flags apply shares with its provider subcommands.
@@ -170,6 +176,7 @@ func runApply(cmd *cobra.Command, args []string) error {
 
 	limitOrganizationToPlan(cfg, plan)
 	limitGCPOrganizationToPlan(cfg, plan)
+	limitAzureToPlan(cfg, plan)
 
 	// A mock apply is used when asked for, or when no provider is configured.
 	simulated := useMock || !hasConfiguredProviders(cfg)

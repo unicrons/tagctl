@@ -14,6 +14,7 @@ import (
 	"github.com/unicrons/tagctl/internal/log"
 	"github.com/unicrons/tagctl/internal/provider"
 	"github.com/unicrons/tagctl/internal/provider/aws"
+	"github.com/unicrons/tagctl/internal/provider/azure"
 	"github.com/unicrons/tagctl/internal/provider/gcp"
 	"github.com/unicrons/tagctl/internal/provider/k8s"
 )
@@ -22,12 +23,22 @@ import (
 const (
 	providerAWS        = "aws"
 	providerGCP        = "gcp"
+	providerAzure      = "azure"
 	providerKubernetes = "kubernetes"
 )
 
 // newGCPProvider builds the provider for one project; tests replace it.
 var newGCPProvider = func(ctx context.Context, project config.GCPAccount) (provider.Provider, error) {
 	p, err := gcp.New(ctx, project)
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// newAzureProvider builds the provider for one subscription; tests replace it.
+var newAzureProvider = func(ctx context.Context, account config.AzureAccount) (provider.Provider, error) {
+	p, err := azure.New(ctx, account)
 	if err != nil {
 		return nil, err
 	}
@@ -97,6 +108,11 @@ func loadConfigWithFlags(cmd *cobra.Command) (*config.Config, error) {
 				return flagErr
 			}
 		}
+		if cmd.Flags().Lookup(flagSubscriptionID) != nil {
+			if flagErr := applyAzureFlags(cfg, readAzureFlags(cmd)); flagErr != nil {
+				return flagErr
+			}
+		}
 		if cmd.Flags().Lookup(flagKubeconfig) != nil {
 			return applyKubernetesFlags(cfg, readKubernetesFlags(cmd))
 		}
@@ -110,7 +126,6 @@ func loadConfigWithFlags(cmd *cobra.Command) (*config.Config, error) {
 
 // initProviders initializes cloud providers from configuration.
 // If regionOverride is provided, it overrides the regions of the AWS accounts.
-// AWS accounts and Kubernetes clusters are initialized; GCP and Azure entries are ignored.
 func initProviders(ctx context.Context, cfg *config.Config, regionOverride []string) ([]provider.Provider, error) {
 	providers := make([]provider.Provider, 0, len(cfg.Clouds.AWS)+len(cfg.Clouds.Kubernetes))
 
@@ -159,6 +174,21 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 	}
 	providers = append(providers, unreachableOf(connectGCPMembers(ctx, projects))...)
 
+	named, _ := azureEntries(cfg)
+	for i, account := range named {
+		log.Info("Providers: Initializing Azure provider %d/%d (subscription=%s)", i+1, len(named), account.Subscription)
+		p, azureErr := newAzureProvider(ctx, account)
+		if azureErr != nil {
+			return nil, fmt.Errorf("failed to initialize Azure provider for %s: %w", azureLabel(account), azureErr)
+		}
+		providers = append(providers, p)
+	}
+	subscriptions, err := azureMembers(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	providers = append(providers, unreachableOf(connectAzureMembers(ctx, subscriptions))...)
+
 	for i, cluster := range cfg.Clouds.Kubernetes {
 		log.Info("Providers: Initializing Kubernetes provider %d/%d (cluster=%s, context=%s)",
 			i+1, len(cfg.Clouds.Kubernetes), cluster.Name, cluster.Context)
@@ -176,10 +206,11 @@ func initProviders(ctx context.Context, cfg *config.Config, regionOverride []str
 	return providers, nil
 }
 
-// hasConfiguredProviders reports whether the config has an AWS account or a Kubernetes cluster.
+// hasConfiguredProviders reports whether the config has an account, project,
+// subscription or cluster to scan.
 func hasConfiguredProviders(cfg *config.Config) bool {
 	has := len(cfg.Clouds.AWS) > 0 || len(cfg.Clouds.Kubernetes) > 0 || cfg.Clouds.AWSOrganization != nil ||
-		len(cfg.Clouds.GCP) > 0 || cfg.Clouds.GCPOrganization != nil
+		len(cfg.Clouds.GCP) > 0 || cfg.Clouds.GCPOrganization != nil || len(cfg.Clouds.Azure) > 0
 	log.Debug("Config: hasConfiguredProviders=%v (AWS=%d, Kubernetes=%d)", has, len(cfg.Clouds.AWS), len(cfg.Clouds.Kubernetes))
 	return has
 }
