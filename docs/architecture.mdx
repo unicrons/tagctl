@@ -25,18 +25,18 @@ icon: 'sitemap'
 │        ListResources() / ApplyTags() / Name()              │
 └────────┬────────────────────────────────────────────────────┘
          │
-┌────────▼────────┐   ┌─────────────────────┐
-│  AWS Provider   │   │ Kubernetes Provider │
-│  106 resource   │   │ six resource types, │
-│  types, one     │   │ labels as tags      │
-│  file per       │   │                     │
-│  service        │   │ GCP, Azure: not     │
-│                 │   │ started             │
-└─────────────────┘   └─────────────────────┘
+┌────────▼────────┐   ┌─────────────────────┐   ┌─────────────────────┐
+│  AWS Provider   │   │ Kubernetes Provider │   │ GCP Provider        │
+│  106 resource   │   │ workloads, services,│   │ instances, disks,   │
+│  types, one     │   │ namespaces, config  │   │ buckets; labels     │
+│  file per       │   │ maps; labels as     │   │                     │
+│  service        │   │ tags                │   │ Azure Provider      │
+│                 │   │                     │   │ every ARM type, via │
+│                 │   │                     │   │ the Tags API        │
+└─────────────────┘   └─────────────────────┘   └─────────────────────┘
 ```
 
-Only the AWS provider is wired into the CLI. See
-[provider status](/development#provider-status).
+See [provider status](/development#provider-status).
 
 ## Directory Structure
 
