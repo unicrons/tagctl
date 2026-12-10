@@ -322,7 +322,7 @@ func TestUpdateLabels_Errors(t *testing.T) {
 	if err := p.TagResource(context.Background(), listed(t, p, "logs-eu"), map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "conditionNotMet") {
 		t.Errorf("stale metageneration: %v", err)
 	}
-	if err := p.TagResource(context.Background(), types.Resource{ID: "x", Type: "google_pubsub_topic"}, map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "cannot be labelled") {
+	if err := p.TagResource(context.Background(), types.Resource{ID: "x", Type: "google_dns_managed_zone"}, map[string]string{"team": "a"}); err == nil || !strings.Contains(err.Error(), "cannot be labelled") {
 		t.Errorf("unsupported type: %v", err)
 	}
 	gone := types.Resource{ID: "//compute.googleapis.com/projects/my-project/zones/europe-west1-b/instances/gone", Type: ResourceTypeInstance}

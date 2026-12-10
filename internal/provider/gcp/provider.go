@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/oauth2"
 	cloudasset "google.golang.org/api/cloudasset/v1"
 	crm "google.golang.org/api/cloudresourcemanager/v3"
 	compute "google.golang.org/api/compute/v1"
@@ -50,6 +51,9 @@ type Provider struct {
 	// assets lists every catalog type in one search; without it (tests) the
 	// Compute Engine and Cloud Storage listings are used.
 	assets assetAPI
+
+	// labels writes the catalog types without a client of their own.
+	labels labelAPI
 
 	// permissions backs CheckAccess.
 	permissions permissionTester
@@ -91,6 +95,7 @@ func New(ctx context.Context, account config.GCPAccount) (*Provider, error) {
 	p := NewWithClients(project, account.Regions, restCompute{svc: computeSvc}, restStorage{svc: storageSvc})
 	p.permissions = restResourceManager{svc: crmSvc}
 	p.assets = restAssets{svc: assetSvc}
+	p.labels = restLabels{client: oauth2.NewClient(ctx, creds.tokens)}
 	p.identity, p.via = creds.identity, creds.via
 	log.Info("GCP: Connected to project %s as %s (%s)", project, creds.identity, creds.via)
 	return p, nil
@@ -302,13 +307,42 @@ func (p *Provider) updateLabels(ctx context.Context, r types.Resource, set map[s
 	case computeKinds[r.Type] != "":
 		err = p.updateComputeLabels(ctx, r.ID, computeKinds[r.Type], set, remove)
 	default:
-		err = fmt.Errorf("resource type %q cannot be labelled by tagctl", r.Type)
+		err = p.updateOtherLabels(ctx, r, set, remove)
 	}
 	if err != nil {
 		return provider.NewProviderError(providerName, "set_labels", r.ID, err)
 	}
 	return nil
 }
+
+// updateOtherLabels writes the labels of a catalog type through its REST API.
+func (p *Provider) updateOtherLabels(ctx context.Context, r types.Resource, set map[string]string, remove []string) error {
+	kind, ok := kindOfType(r.Type)
+	if !ok || p.labels == nil {
+		return fmt.Errorf("resource type %q cannot be labelled by tagctl", r.Type)
+	}
+	if err := p.checkProject(r.ID); err != nil {
+		return err
+	}
+	return p.labels.Update(ctx, kind, r.ID, set, remove)
+}
+
+// checkProject refuses a resource of another project, so a plan cannot
+// write somewhere the scan did not look. A project's own labels are
+// addressed by its number, so its full name is not checked.
+func (p *Provider) checkProject(id string) error {
+	_, path, ok := fullName(id)
+	if !ok {
+		return fmt.Errorf("invalid id %q, want a full resource name", id)
+	}
+	parts := strings.Split(path, "/")
+	if len(parts) > 2 && parts[0] == "projects" && parts[1] != p.project && !numericProject.MatchString(parts[1]) {
+		return fmt.Errorf("%s is not in project %s", id, p.project)
+	}
+	return nil
+}
+
+var numericProject = regexp.MustCompile(`^[0-9]+$`)
 
 func (p *Provider) updateComputeLabels(ctx context.Context, id, kind string, set map[string]string, remove []string) error {
 	ref, err := parseComputeRef(id, kind)
