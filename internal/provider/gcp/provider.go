@@ -144,6 +144,9 @@ func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) 
 		}
 	})
 	if err == nil {
+		links := newParentLinks()
+		p.findParents(ctx, resources, links)
+		linkParents(resources, links)
 		log.Debug("GCP: %d resource(s) in project %s", len(resources), p.project)
 		return resources, nil
 	}
@@ -160,10 +163,14 @@ func (p *Provider) ListResources(ctx context.Context) ([]types.Resource, error) 
 func (p *Provider) listDirect(ctx context.Context) ([]types.Resource, error) {
 	var resources []types.Resource
 	var errs []error
+	links := newParentLinks()
 	for _, resourceType := range slices.Sorted(maps.Keys(computeKinds)) {
 		unreachable, err := p.compute.List(ctx, p.project, computeKinds[resourceType], func(l labeled) {
 			if p.inScope(l.Ref.region()) {
 				resources = append(resources, p.computeResource(resourceType, l))
+				if l.Ref.Kind == kindDisks {
+					links.addDisk(p.project, l)
+				}
 			}
 		})
 		switch {
@@ -184,6 +191,7 @@ func (p *Provider) listDirect(ctx context.Context) ([]types.Resource, error) {
 	if err != nil {
 		errs = append(errs, provider.NewProviderError(providerName, "list_buckets", p.project, err))
 	}
+	linkParents(resources, links)
 	log.Debug("GCP: %d resource(s) in project %s", len(resources), p.project)
 	return resources, errors.Join(errs...)
 }

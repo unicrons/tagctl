@@ -266,6 +266,11 @@ rules:
     # No from: follow whichever parent the scan recorded
     - resource: "aws_*"
       tags: [cost-center]
+
+    # Every GCP resource takes what its project carries
+    - resource: "google_*"
+      from: project
+      tags: [cost-center, owner]
 ```
 
 | Field | Meaning |
@@ -277,7 +282,11 @@ rules:
 ### Supported Relations
 
 The scan records the parent while it lists each resource, from fields the
-list call already returns, so inheritance costs no extra API calls.
+list call already returns, so inheritance costs no extra API calls on AWS. On
+GCP, Cloud Asset Inventory does not return which instance a disk is attached
+to or which disk a snapshot comes from, so a scan that finds disks or
+snapshots lists them once more with the Compute Engine API; when that fails,
+only those parents are missing.
 
 | `from` | Resource type | Parent |
 |--------|---------------|--------|
@@ -286,6 +295,9 @@ list call already returns, so inheritance costs no extra API calls.
 | `source_volume` | `aws_ebs_snapshot` | The volume it was created from |
 | `vpc` | `aws_instance`, `aws_subnet`, `aws_security_group`, `aws_nat_gateway`, `aws_vpc_endpoint` | The VPC it lives in |
 | `vpc` | `aws_internet_gateway` | The VPC it is attached to |
+| `attached_instance` | `google_compute_disk` | The instance it is attached to. Not recorded for a disk attached to several instances |
+| `source_volume` | `google_compute_snapshot` | The disk it was taken from |
+| `project` | every `google_*` type | The project's own labels (`google_project`) |
 
 Any other `from` value is rejected when the config loads.
 
