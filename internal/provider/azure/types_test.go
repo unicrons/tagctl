@@ -12,7 +12,7 @@ func TestResourceType(t *testing.T) {
 		"Microsoft.Network/frontDoors":                    "azure_network_front_doors",
 		"Microsoft.Network/dnsResolvers/inboundEndpoints": "azure_network_dns_resolvers_inbound_endpoints",
 		"Microsoft.DBforMariaDB/servers":                  "azure_dbfor_maria_db_servers",
-		"Microsoft.Insights/actionGroups":                 "azure_insights_action_groups",
+		"Microsoft.Insights/workbooks":                    "azure_insights_workbooks",
 		"Dynatrace.Observability/monitors":                "azure_dynatrace_observability_monitors",
 		"Microsoft.VirtualMachineImages/imageTemplates":   "azure_virtual_machine_images_image_templates",
 		"Microsoft.Network/IPGroups":                      "azure_network_ipgroups",
