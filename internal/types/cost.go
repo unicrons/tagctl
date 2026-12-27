@@ -1,6 +1,9 @@
 package types
 
-import "time"
+import (
+	"sort"
+	"time"
+)
 
 // CostReport answers the question that gets tagging work funded: how much of
 // this bill cannot be attributed to anyone?
@@ -263,4 +266,58 @@ func projectNext(periods []CostPeriod) float64 {
 	}
 
 	return max(0, meanY+covariance/variance*(n-meanX))
+}
+
+// CostRow is the spend of one tag value on one day. An empty Value is spend
+// on resources without the tag.
+type CostRow struct {
+	Day    time.Time
+	Value  string
+	Amount float64
+}
+
+// NewTagCost totals the rows of one tag over [start, end): what it does and
+// does not account for, per value most expensive first, and with a
+// granularity the trend. Rows outside the window count towards the totals
+// but no period.
+func NewTagCost(tag string, rows []CostRow, start, end time.Time, trend CostGranularity) *TagCost {
+	tagCost := &TagCost{Tag: tag}
+	var periods []CostPeriod
+	if trend != "" {
+		periods = CostPeriods(start, end, trend)
+	}
+	byValue := map[string]float64{}
+	for _, row := range rows {
+		byValue[row.Value] += row.Amount
+		if row.Value == "" {
+			tagCost.Unattributed += row.Amount
+		} else {
+			tagCost.Attributed += row.Amount
+		}
+		for i := range periods {
+			if !periods[i].Contains(row.Day) {
+				continue
+			}
+			if row.Value == "" {
+				periods[i].Unattributed += row.Amount
+			} else {
+				periods[i].Attributed += row.Amount
+			}
+			break
+		}
+	}
+	tagCost.Values = make([]ValueCost, 0, len(byValue))
+	for value, amount := range byValue {
+		tagCost.Values = append(tagCost.Values, ValueCost{Value: value, Amount: amount})
+	}
+	sort.Slice(tagCost.Values, func(i, j int) bool {
+		if tagCost.Values[i].Amount != tagCost.Values[j].Amount {
+			return tagCost.Values[i].Amount > tagCost.Values[j].Amount
+		}
+		return tagCost.Values[i].Value < tagCost.Values[j].Value
+	})
+	if trend != "" {
+		tagCost.Trend = NewCostTrend(trend, periods)
+	}
+	return tagCost
 }

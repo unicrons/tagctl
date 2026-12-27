@@ -90,7 +90,7 @@ func TestApplyGCP_SkipsTheOtherProviders(t *testing.T) {
 	dir := t.TempDir()
 	cfg := writeFixture(t, dir, "tagctl.yaml", "clouds:\n  gcp:\n    - project: my-project\n"+demoPolicy)
 	plan := writePlan(t, dir, "plan.json", []types.TagChange{
-		{Resource: types.Resource{ID: "zones/z/instances/web-1", Type: "google_compute_instance", Provider: providerGCP, Account: "my-project"}, Tag: "owner", Action: types.ActionAdd, NewValue: "web"},
+		{Resource: types.Resource{ID: "//compute.googleapis.com/projects/my-project/zones/z/instances/web-1", Type: "google_compute_instance", Provider: providerGCP, Account: "my-project"}, Tag: "owner", Action: types.ActionAdd, NewValue: "web"},
 		{Resource: types.Resource{ID: "i-1", Type: "aws_instance", Provider: providerAWS, Account: "111111111111"}, Tag: "owner", Action: types.ActionAdd, NewValue: "x"},
 	})
 
@@ -99,7 +99,7 @@ func TestApplyGCP_SkipsTheOtherProviders(t *testing.T) {
 	if run.err != nil {
 		t.Fatalf("apply gcp error = %v\n%s\n%s", run.err, run.stdout, run.stderr)
 	}
-	if len(applied) != 1 || applied[0] != "zones/z/instances/web-1" {
+	if len(applied) != 1 || applied[0] != "//compute.googleapis.com/projects/my-project/zones/z/instances/web-1" {
 		t.Errorf("applied = %v, want the GCP change only", applied)
 	}
 	if !strings.Contains(run.stderr, "Skipping 1 change(s) for providers other than gcp") {

@@ -86,7 +86,7 @@ Defines which cloud accounts to scan.
     Every resource type Resource Manager lists, and resource groups
   </Card>
   <Card title="GCP" icon="google" href="/providers/gcp">
-    Instances, disks and buckets, labels as tags
+    39 resource types through Cloud Asset Inventory, labels as tags
   </Card>
   <Card title="Kubernetes" icon="dharmachakra" href="/providers/kubernetes">
     Workloads, services, namespaces and config maps, labels as tags
@@ -471,6 +471,21 @@ ignore:
 
 Tag keys and values are compared exactly, case included: `ManagedBy` does not
 match a `managedby` tag.
+
+## Section: `cost`
+
+Where `tagctl cost` reads spend outside AWS, which needs no setting here.
+
+```yaml
+cost:
+  gcp:
+    # Cloud Billing standard usage cost export, as project.dataset.table
+    billing_table: billing-prj.billing.gcp_billing_export_v1_01ABCD_234EFG_56789H
+```
+
+| Field | Description |
+|-------|-------------|
+| `gcp.billing_table` | The export table `tagctl cost gcp` queries. `--billing-table` overrides it |
 
 ## Environment Variables
 

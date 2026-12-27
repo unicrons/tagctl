@@ -64,16 +64,70 @@ Examples:
 	RunE: runCost,
 }
 
-func init() {
-	costCmd.Flags().Int("days", 30, "how many days back to report on")
-	costCmd.Flags().StringSlice("tag", nil, "tag to report on (repeatable; defaults to the policy's required tags)")
-	costCmd.Flags().Bool("trend", false, "split the window into periods (daily up to 14 days, weekly beyond) and estimate the next one")
-	costCmd.Flags().Float64("fail-under", 0, "exit 1 if any tag accounts for less than this percentage of spend")
-	costCmd.Flags().Bool("mock", false, "report on fixed demo figures instead of calling AWS Cost Explorer")
-	addAWSAuthFlags(costCmd)
+// costAWSCmd is cost on AWS, which the bare cost also is.
+var costAWSCmd = &cobra.Command{
+	Use:   "aws",
+	Short: "Report the spend your tags fail to account for, from AWS Cost Explorer",
+	Long: `Cost aws is tagctl cost: spend per required tag from AWS Cost Explorer.
+
+Examples:
+  tagctl cost aws --days 90 --trend
+  tagctl cost aws --role arn:aws:iam::123456789012:role/CostReader`,
+	Args: cobra.NoArgs,
+	RunE: runCost,
 }
 
-func runCost(cmd *cobra.Command, args []string) error {
+func init() {
+	addCostFlags(costCmd)
+	addAWSAuthFlags(costCmd)
+	addCostFlags(costAWSCmd)
+	addAWSAuthFlags(costAWSCmd)
+	costCmd.AddCommand(costAWSCmd)
+}
+
+// addCostFlags registers the flags every cost command shares.
+func addCostFlags(cmd *cobra.Command) {
+	cmd.Flags().Int("days", 30, "how many days back to report on")
+	cmd.Flags().StringSlice("tag", nil, "tag to report on (repeatable; defaults to the policy's required tags)")
+	cmd.Flags().Bool("trend", false, "split the window into periods (daily up to 14 days, weekly beyond) and estimate the next one")
+	cmd.Flags().Float64("fail-under", 0, "exit 1 if any tag accounts for less than this percentage of spend")
+	cmd.Flags().Bool("mock", false, "report on fixed demo figures instead of calling the cloud's billing API")
+}
+
+// costSource is where a cost command reads spend from.
+type costSource struct {
+	// cloud names it in messages: AWS, GCP, Azure.
+	cloud string
+	// changedFlag returns the first credential flag set on the command, which
+	// --mock refuses, or "".
+	changedFlag func(*cobra.Command) string
+	// report reads the spend of the tags over [start, end).
+	report func(ctx context.Context, cmd *cobra.Command, cfg *config.Config, tags []string, start, end time.Time, granularity types.CostGranularity) (*types.CostReport, error)
+}
+
+// costReporter reads the spend of tags over a window.
+type costReporter interface {
+	CostReport(ctx context.Context, tags []string, start, end time.Time, trend types.CostGranularity) (*types.CostReport, error)
+}
+
+// newAWSCostReader is a seam for tests.
+var newAWSCostReader = func(ctx context.Context, account config.AWSAccount) (costReporter, error) {
+	p, err := awsprovider.New(ctx, account)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize AWS provider: %w", err)
+	}
+	return p, nil
+}
+
+// awsCost reads spend from AWS Cost Explorer.
+var awsCost = costSource{cloud: "AWS", changedFlag: changedAWSAuthFlag, report: awsCostReport}
+
+func runCost(cmd *cobra.Command, _ []string) error {
+	return runCostFrom(cmd, awsCost)
+}
+
+// runCostFrom runs a cost command against one source.
+func runCostFrom(cmd *cobra.Command, source costSource) error {
 	days, _ := cmd.Flags().GetInt("days")
 	tagFlags, _ := cmd.Flags().GetStringSlice("tag")
 	failUnder, _ := cmd.Flags().GetFloat64("fail-under")
@@ -116,13 +170,13 @@ func runCost(cmd *cobra.Command, args []string) error {
 
 	var report *types.CostReport
 	if mock {
-		if flag := changedAWSAuthFlag(cmd); flag != "" {
-			return fmt.Errorf("--mock reads no AWS account: drop --%s", flag)
+		if flag := source.changedFlag(cmd); flag != "" {
+			return fmt.Errorf("--mock reads no %s account: drop --%s", source.cloud, flag)
 		}
-		fmt.Fprint(os.Stderr, "Reporting on demo figures (--mock): no AWS call is made\n\n")
+		fmt.Fprintf(os.Stderr, "Reporting on demo figures (--mock): no %s call is made\n\n", source.cloud)
 		report = demo.CostReport(tags, start, end, granularity)
 	} else {
-		report, err = awsCostReport(ctx, cmd, cfg, tags, start, end, granularity)
+		report, err = source.report(ctx, cmd, cfg, tags, start, end, granularity)
 		if err != nil {
 			return err
 		}
@@ -157,11 +211,11 @@ func awsCostReport(ctx context.Context, cmd *cobra.Command, cfg *config.Config, 
 	if err != nil {
 		return nil, err
 	}
-	provider, err := awsprovider.New(ctx, account)
+	reader, err := newAWSCostReader(ctx, account)
 	if err != nil {
-		return nil, fmt.Errorf("failed to initialize AWS provider: %w", err)
+		return nil, err
 	}
-	return provider.CostReport(ctx, tags, start, end, granularity)
+	return reader.CostReport(ctx, tags, start, end, granularity)
 }
 
 // changedAWSAuthFlag returns the first AWS credential flag set on the

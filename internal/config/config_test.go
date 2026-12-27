@@ -400,7 +400,7 @@ func TestValidate_PolicyRulesAndIgnore(t *testing.T) {
 		{"inherit from any relation", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_ebs_*", Tags: []string{"owner"}}}}}, ""},
 		{"inherit without resource", Config{Rules: RulesConfig{Inherit: []InheritRule{{Tags: []string{"owner"}}}}}, "rules.inherit[0]: resource is required"},
 		{"inherit with malformed glob", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_[", Tags: []string{"owner"}}}}}, `rules.inherit[0]: resource: invalid glob "aws_["`},
-		{"inherit from unknown relation", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_instance", From: "asg", Tags: []string{"owner"}}}}}, `rules.inherit[0]: from: unknown relation "asg" (supported: attached_instance, source_volume, vpc, resource_group)`},
+		{"inherit from unknown relation", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_instance", From: "asg", Tags: []string{"owner"}}}}}, `rules.inherit[0]: from: unknown relation "asg" (supported: attached_instance, source_volume, vpc, project, resource_group)`},
 		{"inherit without tags", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_ebs_volume"}}}}, "rules.inherit[0]: tags must name at least one tag"},
 		{"inherit with empty tag name", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "aws_ebs_volume", Tags: []string{""}}}}}, "rules.inherit[0]: tags: empty tag name"},
 		{"forbidden key", Config{Policy: PolicyConfig{Forbidden: []ForbiddenTag{{Name: "Env"}}}}, ""},
@@ -705,5 +705,28 @@ func TestLoad_GCPOrganization(t *testing.T) {
 	}
 	if cfg.Clouds.GCPOrganization == nil || cfg.Clouds.GCPOrganization.OrganizationID != "123" || cfg.Clouds.GCPOrganization.ExcludeFolders[0] != "55" {
 		t.Errorf("gcp_organization = %+v", cfg.Clouds.GCPOrganization)
+	}
+}
+
+func TestValidate_Cost(t *testing.T) {
+	for _, tc := range []struct {
+		cost CostConfig
+		ok   bool
+	}{
+		{CostConfig{}, true},
+		{CostConfig{GCP: GCPCost{BillingTable: "billing-prj.billing_export.gcp_billing_export_v1_01ABCD_234EFG_56789H"}}, true},
+		{CostConfig{GCP: GCPCost{BillingTable: "example.com:billing-prj.ds.t"}}, true},
+		{CostConfig{GCP: GCPCost{BillingTable: "ds.table"}}, false},
+		{CostConfig{GCP: GCPCost{BillingTable: "prj-1234.ds.t` WHERE 1=1 --"}}, false},
+		{CostConfig{Azure: AzureCost{Scope: "/subscriptions/00000000-0000-0000-0000-000000000001"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg-web"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "/providers/Microsoft.Management/managementGroups/platform"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "/providers/Microsoft.Billing/billingAccounts/1234:5678_2019-05-31/billingProfiles/ABCD-EFGH"}}, true},
+		{CostConfig{Azure: AzureCost{Scope: "subscriptions/x"}}, false},
+	} {
+		err := (&Config{Cost: tc.cost}).Validate()
+		if (err == nil) != tc.ok {
+			t.Errorf("Validate(%+v) = %v, want ok %v", tc.cost, err, tc.ok)
+		}
 	}
 }

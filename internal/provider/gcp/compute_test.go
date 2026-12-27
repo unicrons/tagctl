@@ -149,10 +149,36 @@ func TestRestCompute_Disks(t *testing.T) {
 	if !strings.HasSuffix(setPath, "/regions/us-central1/disks/replica-1/setLabels") || !strings.HasSuffix(waitPath, "/regions/us-central1/operations/op-2/wait") {
 		t.Errorf("set %s, wait %s: want the regional endpoints", setPath, waitPath)
 	}
-	if _, err := c.List(context.Background(), "p1", "snapshots", func(labeled) {}); err == nil {
+	if _, err := c.List(context.Background(), "p1", "images", func(labeled) {}); err == nil {
 		t.Error("an unknown kind must be an error")
 	}
 	if err := c.SetLabels(context.Background(), "p1", computeRef{scopeRegions, "r", kindInstances, "x"}, nil, ""); err == nil {
 		t.Error("a regional instance does not exist")
+	}
+}
+
+func TestRestCompute_SnapshotsAndDiskUsers(t *testing.T) {
+	c := computeServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/projects/p1/global/snapshots"):
+			_, _ = io.WriteString(w, `{"items":[{"name":"snap-1","sourceDisk":"https://www.googleapis.com/compute/v1/projects/p1/zones/z1/disks/data-1"}]}`)
+		case strings.HasSuffix(r.URL.Path, "/projects/p1/aggregated/disks"):
+			_, _ = io.WriteString(w, `{"items":{"zones/z1":{"disks":[{"name":"data-1","zone":"projects/p1/zones/z1","users":["https://www.googleapis.com/compute/v1/projects/p1/zones/z1/instances/web-1"]}]}}}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+	})
+	var snaps, disks []labeled
+	if _, err := c.List(context.Background(), "p1", kindSnapshots, func(l labeled) { snaps = append(snaps, l) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.List(context.Background(), "p1", kindDisks, func(l labeled) { disks = append(disks, l) }); err != nil {
+		t.Fatal(err)
+	}
+	if len(snaps) != 1 || snaps[0].Ref.String() != "global/snapshots/snap-1" || !strings.HasSuffix(snaps[0].SourceDisk, "/disks/data-1") {
+		t.Errorf("snapshots = %+v", snaps)
+	}
+	if len(disks) != 1 || len(disks[0].Users) != 1 {
+		t.Errorf("disks = %+v", disks)
 	}
 }
