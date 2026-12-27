@@ -243,6 +243,12 @@ jobs:
         run: go run github.com/securego/gosec/v2/cmd/gosec@v2.29.0 -exclude=G104 ./...
 
       - name: Run govulncheck
+        # Loading the Azure and GCP SDKs for call-graph analysis can take more
+        # memory than the runner has, which kills it; a soft limit makes the
+        # garbage collector keep the heap under it.
+        env:
+          GOMEMLIMIT: 6GiB
+          GOGC: "50"
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 
   docs:
