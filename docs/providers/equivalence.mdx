@@ -1,0 +1,213 @@
+---
+title: 'Cross-cloud equivalence'
+description: 'Every AWS resource type tagctl tags, and its counterparts on GCP and Azure'
+icon: 'arrows-left-right'
+---
+
+This page maps each of the AWS resource types tagctl scans to the GCP and Azure
+services that do the same job, and says whether tagctl tags the counterpart.
+Use it to carry a policy from one cloud to another: the `resource` globs of
+[rules](/rules) and `ignore` take these Terraform type names.
+
+- **✓** the counterpart is scanned and tagged by tagctl, under the Terraform
+  type shown (labels on GCP, tags on Azure).
+- **✗** tagctl cannot tag it, and the reason is given: the service has no
+  labels, it is a child resource without tags of its own, it lives outside the
+  cloud's resource API, or there is no managed equivalent.
+
+On Azure tagctl scans every resource type Resource Manager lists, so a
+counterpart missing here is still scanned, named `azure_<namespace>_<type>`.
+On GCP only the types of the [GCP provider](/providers/gcp#supported-resources)
+are scanned.
+
+The table is generated from `internal/equivalence`, whose tests check that every
+AWS type of the [AWS provider](/providers/aws) appears once and that every ✓
+type is one tagctl really scans. A match is functional, not exact: where a
+service only partly covers the AWS one, the note says how.
+
+{/* BEGIN GENERATED: go test ./internal/equivalence -update */}
+| Category | AWS types | GCP tagged | Azure tagged |
+|---|---|---|---|
+| [Compute and containers](#compute-and-containers) | 19 | 10 | 18 |
+| [Networking and edge](#networking-and-edge) | 21 | 13 | 18 |
+| [Storage and databases](#storage-and-databases) | 20 | 13 | 19 |
+| [Data and analytics](#data-and-analytics) | 10 | 9 | 10 |
+| [Messaging and application integration](#messaging-and-application-integration) | 9 | 5 | 9 |
+| [Operations and security](#operations-and-security) | 22 | 8 | 12 |
+| [Developer tools](#developer-tools) | 5 | 2 | 1 |
+| **Total** | **106** | **60** | **87** |
+
+## Compute and containers
+
+| AWS | GCP | Azure |
+|---|---|---|
+| EC2 Instance<br/>`aws_instance` | ✓ Compute Engine instance `google_compute_instance` | ✓ Virtual Machine `azurerm_virtual_machine` |
+| AMI (owned)<br/>`aws_ami` | ✓ Compute Engine image `google_compute_image` | ✓ Managed image `azurerm_image`<br/>✓ Azure Compute Gallery `azurerm_shared_image_gallery` |
+| EBS Volume<br/>`aws_ebs_volume` | ✓ Persistent Disk `google_compute_disk` | ✓ Managed Disk `azurerm_managed_disk` |
+| EBS Snapshot (owned)<br/>`aws_ebs_snapshot` | ✓ Disk snapshot `google_compute_snapshot` | ✓ Snapshot `azurerm_snapshot` |
+| Launch Template<br/>`aws_launch_template` | ✗ Instance template: labels are set when it is created and cannot be changed | ✗ Scale set model: the VM model lives inside the scale set; there is no separate template resource |
+| Auto Scaling Group<br/>`aws_autoscaling_group` | ✗ Managed instance group: holds no labels | ✓ Virtual Machine Scale Set `azurerm_virtual_machine_scale_set` |
+| Lambda Function<br/>`aws_lambda_function` | ✓ Cloud Run functions `google_cloudfunctions2_function`<br/>✓ Cloud Run service `google_cloud_run_v2_service` | ✓ Function App `azurerm_app_service` (Function apps share the App Service ARM type, so they are reported as azurerm_app_service) |
+| ECS Cluster<br/>`aws_ecs_cluster` | ✗ Cloud Run (no cluster): Cloud Run has no cluster resource; GKE (google_container_cluster) is the cluster counterpart | ✓ Container Apps environment `azurerm_container_app_environment` |
+| ECS Service<br/>`aws_ecs_service` | ✓ Cloud Run service `google_cloud_run_v2_service` | ✓ Container App `azurerm_container_app`<br/>✓ Container Instances group `azurerm_container_group` |
+| EKS Cluster<br/>`aws_eks_cluster` | ✓ GKE cluster `google_container_cluster` | ✓ AKS cluster `azurerm_kubernetes_cluster` |
+| ECR Repository<br/>`aws_ecr_repository` | ✓ Artifact Registry repository `google_artifact_registry_repository` | ✓ Container Registry `azurerm_container_registry` |
+| Elastic Beanstalk Environment<br/>`aws_elastic_beanstalk_environment` | ✓ Cloud Run service `google_cloud_run_v2_service` (App Engine applications hold no labels; Cloud Run is the usual managed-runtime target) | ✓ App Service app `azurerm_app_service`<br/>✓ App Service plan `azurerm_service_plan` |
+| Batch Compute Environment<br/>`aws_batch_compute_environment` | ✗ Batch: Batch jobs take labels when they are submitted and cannot be relabelled; there is no environment resource | ✓ Batch account `azurerm_batch_account` |
+| Batch Job Queue<br/>`aws_batch_job_queue` | ✗ Batch: Batch has no queue resource | ✓ Batch account `azurerm_batch_account` (pools and jobs are children of the account and hold no tags) |
+| Lightsail Instance<br/>`aws_lightsail_instance` | ✓ Compute Engine instance `google_compute_instance` (no simplified VPS offering; a small instance is the counterpart) | ✓ Virtual Machine `azurerm_virtual_machine` (no simplified VPS offering; a B-series VM is the counterpart) |
+| AppStream Fleet<br/>`aws_appstream_fleet` | ✗ No app-streaming service: no managed equivalent | ✓ Azure Virtual Desktop host pool `azurerm_virtual_desktop_host_pool` |
+| AppStream Stack<br/>`aws_appstream_stack` | ✗ No app-streaming service: no managed equivalent | ✓ Azure Virtual Desktop application group `azurerm_virtual_desktop_application_group` |
+| WorkSpaces WorkSpace<br/>`aws_workspaces_workspace` | ✗ Cloud Workstations: for developers only; not scanned by tagctl | ✓ Azure Virtual Desktop host pool (personal) `azurerm_virtual_desktop_host_pool`<br/>✓ Azure Virtual Desktop workspace `azurerm_virtual_desktop_workspace` |
+| Amplify App<br/>`aws_amplify_app` | ✗ Firebase Hosting / App Hosting: Firebase sites hold no labels | ✓ Static Web App `azurerm_static_web_app` |
+
+## Networking and edge
+
+| AWS | GCP | Azure |
+|---|---|---|
+| VPC<br/>`aws_vpc` | ✗ VPC network: holds no labels | ✓ Virtual Network `azurerm_virtual_network` |
+| Subnet<br/>`aws_subnet` | ✗ Subnetwork: holds no labels | ✗ Subnet: a child resource, which holds no tags of its own |
+| Security Group<br/>`aws_security_group` | ✗ VPC firewall rule / network firewall policy: holds no labels | ✓ Network Security Group `azurerm_network_security_group` |
+| Internet Gateway<br/>`aws_internet_gateway` | ✗ Default internet route: internet access is a route, not a resource | ✗ Implicit outbound access: internet access is built into the virtual network, not a resource |
+| NAT Gateway<br/>`aws_nat_gateway` | ✗ Cloud NAT: configured on a Cloud Router, which holds no labels | ✓ NAT Gateway `azurerm_nat_gateway` |
+| VPC Endpoint<br/>`aws_vpc_endpoint` | ✓ Private Service Connect endpoint `google_compute_forwarding_rule` (a PSC endpoint is a forwarding rule) | ✓ Private Endpoint `azurerm_private_endpoint` |
+| Elastic IP<br/>`aws_eip` | ✓ Static external IP address `google_compute_address`<br/>✓ Global static IP address `google_compute_global_address` | ✓ Public IP address `azurerm_public_ip` |
+| Load Balancer (ALB/NLB/GWLB)<br/>`aws_lb` | ✓ Cloud Load Balancing (regional forwarding rule) `google_compute_forwarding_rule`<br/>✓ Cloud Load Balancing (global forwarding rule) `google_compute_global_forwarding_rule` | ✓ Load Balancer `azurerm_lb`<br/>✓ Application Gateway `azurerm_application_gateway` |
+| Target Group<br/>`aws_lb_target_group` | ✗ Backend service: holds no labels | ✗ Backend pool: a child resource, which holds no tags of its own |
+| Classic Load Balancer<br/>`aws_elb` | ✓ Network load balancer (forwarding rule) `google_compute_forwarding_rule` | ✓ Load Balancer `azurerm_lb` |
+| API Gateway REST API<br/>`aws_api_gateway_rest_api` | ✓ API Gateway API `google_api_gateway_api`<br/>✓ API Gateway gateway `google_api_gateway_gateway` | ✓ API Management `azurerm_api_management` |
+| API Gateway HTTP/WebSocket API<br/>`aws_apigatewayv2_api` | ✓ API Gateway API `google_api_gateway_api`<br/>✓ API Gateway gateway `google_api_gateway_gateway` | ✓ API Management `azurerm_api_management` |
+| Route 53 Hosted Zone<br/>`aws_route53_zone` | ✓ Cloud DNS managed zone `google_dns_managed_zone` | ✓ DNS zone `azurerm_dns_zone`<br/>✓ Private DNS zone `azurerm_private_dns_zone` |
+| CloudFront Distribution<br/>`aws_cloudfront_distribution` | ✗ Cloud CDN: enabled on a backend service or bucket, which hold no labels | ✓ Front Door / Azure CDN profile `azurerm_cdn_frontdoor_profile` |
+| Direct Connect Connection<br/>`aws_dx_connection` | ✓ Cloud Interconnect `google_compute_interconnect`<br/>✓ Interconnect attachment (VLAN) `google_compute_interconnect_attachment` | ✓ ExpressRoute circuit `azurerm_express_route_circuit` |
+| Network Firewall<br/>`aws_networkfirewall_firewall` | ✗ Cloud NGFW firewall endpoint: an organization-level resource; not scanned by tagctl | ✓ Azure Firewall `azurerm_firewall`<br/>✓ Firewall policy `azurerm_firewall_policy` |
+| Global Accelerator<br/>`aws_globalaccelerator_accelerator` | ✓ Global external load balancer `google_compute_global_forwarding_rule` (anycast IPs on the Premium tier) | ✓ Traffic Manager profile `azurerm_traffic_manager_profile`<br/>✓ Front Door profile `azurerm_cdn_frontdoor_profile` |
+| WAF Classic Web ACL (regional)<br/>`aws_wafregional_web_acl` | ✓ Cloud Armor security policy `google_compute_security_policy` | ✓ Application Gateway WAF policy `azurerm_web_application_firewall_policy` |
+| WAF Classic Web ACL (global)<br/>`aws_waf_web_acl` | ✓ Cloud Armor security policy `google_compute_security_policy` | ✓ Front Door WAF policy `azurerm_cdn_frontdoor_firewall_policy` |
+| WAFv2 Web ACL<br/>`aws_wafv2_web_acl` | ✓ Cloud Armor security policy `google_compute_security_policy` | ✓ Application Gateway WAF policy `azurerm_web_application_firewall_policy`<br/>✓ Front Door WAF policy `azurerm_cdn_frontdoor_firewall_policy` |
+| Shield Advanced Protection<br/>`aws_shield_protection` | ✓ Cloud Armor (adaptive protection) `google_compute_security_policy` (DDoS protection is configured on the security policy) | ✓ DDoS Protection plan `azurerm_network_ddos_protection_plan` |
+
+## Storage and databases
+
+| AWS | GCP | Azure |
+|---|---|---|
+| S3 Bucket<br/>`aws_s3_bucket` | ✓ Cloud Storage bucket `google_storage_bucket` | ✓ Storage account (Blob) `azurerm_storage_account` |
+| EFS File System<br/>`aws_efs_file_system` | ✓ Filestore instance `google_filestore_instance` | ✓ Storage account (Azure Files) `azurerm_storage_account` (file shares are children of the account; the account carries the tags) |
+| FSx File System<br/>`aws_fsx_file_system` | ✓ NetApp Volumes storage pool `google_netapp_storage_pool`<br/>✓ NetApp Volumes volume `google_netapp_volume` | ✓ Azure NetApp Files account `azurerm_netapp_account`<br/>✓ NetApp capacity pool `azurerm_netapp_pool`<br/>✓ NetApp volume `azurerm_netapp_volume` |
+| Backup Vault<br/>`aws_backup_vault` | ✓ Backup and DR backup vault `google_backup_dr_backup_vault` | ✓ Backup vault `azurerm_data_protection_backup_vault`<br/>✓ Recovery Services vault `azurerm_recovery_services_vault` |
+| RDS Instance<br/>`aws_db_instance` | ✓ Cloud SQL instance `google_sql_database_instance` | ✓ Azure SQL server `azurerm_mssql_server`<br/>✓ Azure SQL database `azurerm_mssql_database`<br/>✓ MySQL flexible server `azurerm_mysql_flexible_server`<br/>✓ PostgreSQL flexible server `azurerm_postgresql_flexible_server`<br/>✓ SQL Managed Instance `azurerm_mssql_managed_instance` |
+| RDS / Aurora Cluster<br/>`aws_rds_cluster` | ✓ AlloyDB cluster `google_alloydb_cluster`<br/>✓ AlloyDB instance `google_alloydb_instance` | ✓ PostgreSQL flexible server `azurerm_postgresql_flexible_server` (high availability is a setting of the server; there is no cluster resource) |
+| RDS Snapshot (manual)<br/>`aws_db_snapshot` | ✗ Cloud SQL backup: holds no labels | ✗ Automated backups: database backups are not ARM resources |
+| DynamoDB Table<br/>`aws_dynamodb_table` | ✓ Bigtable instance `google_bigtable_instance`<br/>✗ Firestore database: takes resource-manager tags, not labels | ✓ Cosmos DB account `azurerm_cosmosdb_account` |
+| ElastiCache Cluster<br/>`aws_elasticache_cluster` | ✓ Memorystore for Redis `google_redis_instance`<br/>✓ Memorystore for Memcached `google_memcache_instance` | ✓ Azure Cache for Redis `azurerm_redis_cache` |
+| Redshift Cluster<br/>`aws_redshift_cluster` | ✓ BigQuery dataset `google_bigquery_dataset` | ✓ Synapse workspace `azurerm_synapse_workspace`<br/>✓ Data Explorer cluster `azurerm_kusto_cluster` |
+| OpenSearch Domain<br/>`aws_opensearch_domain` | ✗ Elastic Cloud (Marketplace): no first-party managed search engine | ✓ Azure AI Search `azurerm_search_service`<br/>✓ Elastic Cloud on Azure `azurerm_elastic_cloud_elasticsearch` |
+| DocumentDB Cluster<br/>`aws_docdb_cluster` | ✗ Firestore with MongoDB compatibility: takes resource-manager tags, not labels | ✓ Cosmos DB for MongoDB `azurerm_cosmosdb_account` (a Cosmos DB account with the MongoDB API) |
+| Neptune Cluster<br/>`aws_neptune_cluster` | ✓ Spanner Graph `google_spanner_instance` (graph queries on a Spanner instance) | ✓ Cosmos DB for Apache Gremlin `azurerm_cosmosdb_account` (a Cosmos DB account with the Gremlin API) |
+| MemoryDB Cluster<br/>`aws_memorydb_cluster` | ✓ Memorystore for Redis `google_redis_instance` | ✓ Azure Managed Redis / Redis Enterprise `azurerm_redis_enterprise_cluster` |
+| DMS Replication Instance<br/>`aws_dms_replication_instance` | ✓ Database Migration Service job `google_database_migration_service_migration_job`<br/>✓ Datastream stream (CDC) `google_datastream_stream` | ✓ Database Migration Service `azurerm_database_migration_service` |
+| Glacier Vault<br/>`aws_glacier_vault` | ✓ Cloud Storage bucket (Archive class) `google_storage_bucket` (archive is a storage class of a bucket) | ✓ Storage account (Archive tier) `azurerm_storage_account` (archive is an access tier of blobs) |
+| Storage Gateway<br/>`aws_storagegateway_gateway` | ✗ No hybrid storage gateway: no managed equivalent | ✓ Azure File Sync service `azurerm_storage_sync` |
+| Transfer Family Server<br/>`aws_transfer_server` | ✗ No managed SFTP service: no managed equivalent | ✓ Storage account (SFTP) `azurerm_storage_account` (SFTP is a feature of the storage account) |
+| DataSync Task<br/>`aws_datasync_task` | ✗ Storage Transfer Service job: holds no labels | ✓ Storage Mover `azurerm_storage_mover` |
+| DLM Lifecycle Policy<br/>`aws_dlm_lifecycle_policy` | ✗ Snapshot schedule (resource policy): holds no labels | ✓ Backup vault policies `azurerm_data_protection_backup_vault` (backup policies are children of the vault) |
+
+## Data and analytics
+
+| AWS | GCP | Azure |
+|---|---|---|
+| Kinesis Data Stream<br/>`aws_kinesis_stream` | ✓ Pub/Sub topic `google_pubsub_topic` | ✓ Event Hubs namespace `azurerm_eventhub_namespace` |
+| Kinesis Data Firehose Stream<br/>`aws_kinesis_firehose_delivery_stream` | ✓ Pub/Sub BigQuery or Cloud Storage subscription `google_pubsub_subscription` (delivery straight to BigQuery or Cloud Storage) | ✓ Stream Analytics job `azurerm_stream_analytics_job` |
+| MSK Cluster<br/>`aws_msk_cluster` | ✓ Managed Service for Apache Kafka cluster `google_managed_kafka_cluster` | ✓ Event Hubs (Kafka endpoint) `azurerm_eventhub_namespace` (Event Hubs speaks the Kafka protocol)<br/>✓ HDInsight cluster `azurerm_hdinsight_hadoop_cluster` |
+| Glue Job<br/>`aws_glue_job` | ✓ Cloud Data Fusion instance `google_data_fusion_instance`<br/>✗ Dataflow job: labels are set when the job starts and cannot be changed | ✓ Data Factory `azurerm_data_factory` |
+| SageMaker Endpoint<br/>`aws_sagemaker_endpoint` | ✓ Vertex AI endpoint `google_vertex_ai_endpoint` | ✓ Azure Machine Learning workspace `azurerm_machine_learning_workspace` (online endpoints are children of the workspace) |
+| SageMaker Notebook Instance<br/>`aws_sagemaker_notebook_instance` | ✓ Vertex AI Workbench instance `google_workbench_instance` | ✓ Azure Machine Learning workspace `azurerm_machine_learning_workspace` (compute instances are children of the workspace) |
+| Athena Workgroup<br/>`aws_athena_workgroup` | ✓ BigQuery `google_bigquery_dataset` (on-demand queries; reservations hold no labels) | ✓ Synapse serverless SQL `azurerm_synapse_workspace` (a pool of the Synapse workspace) |
+| EMR Cluster (active)<br/>`aws_emr_cluster` | ✓ Dataproc cluster `google_dataproc_cluster` | ✓ HDInsight cluster `azurerm_hdinsight_hadoop_cluster`<br/>✓ Azure Databricks workspace `azurerm_databricks_workspace` |
+| Data Pipeline<br/>`aws_datapipeline_pipeline` | ✓ Cloud Composer environment `google_composer_environment` | ✓ Data Factory `azurerm_data_factory` |
+| Bedrock Guardrail<br/>`aws_bedrock_guardrail` | ✗ Model Armor template: not scanned by tagctl | ✓ Azure AI Content Safety `azurerm_cognitive_account` (a Cognitive Services account of kind ContentSafety) |
+
+## Messaging and application integration
+
+| AWS | GCP | Azure |
+|---|---|---|
+| SNS Topic<br/>`aws_sns_topic` | ✓ Pub/Sub topic `google_pubsub_topic` | ✓ Event Grid topic `azurerm_eventgrid_topic`<br/>✓ Notification Hubs namespace `azurerm_notification_hub_namespace` |
+| SQS Queue<br/>`aws_sqs_queue` | ✓ Pub/Sub subscription `google_pubsub_subscription`<br/>✗ Cloud Tasks queue: holds no labels | ✓ Service Bus namespace `azurerm_servicebus_namespace` |
+| EventBridge Rule<br/>`aws_cloudwatch_event_rule` | ✓ Eventarc trigger `google_eventarc_trigger` | ✓ Event Grid system topic `azurerm_eventgrid_system_topic`<br/>✓ Event Grid domain `azurerm_eventgrid_domain` |
+| Step Functions State Machine<br/>`aws_sfn_state_machine` | ✓ Workflows workflow `google_workflows_workflow` | ✓ Logic App workflow `azurerm_logic_app_workflow` |
+| Cognito User Pool<br/>`aws_cognito_user_pool` | ✗ Identity Platform: holds no labels | ✓ Azure AD B2C directory `azurerm_aadb2c_directory` |
+| MQ Broker<br/>`aws_mq_broker` | ✗ No managed ActiveMQ or RabbitMQ: no managed equivalent | ✓ Service Bus namespace `azurerm_servicebus_namespace` |
+| SES Email Identity<br/>`aws_ses_email_identity` | ✗ No managed e-mail service: no managed equivalent | ✓ Communication Services e-mail `azurerm_email_communication_service` |
+| SES Configuration Set<br/>`aws_ses_configuration_set` | ✗ No managed e-mail service: no managed equivalent | ✓ Communication Services resource `azurerm_communication_service` |
+| AppSync GraphQL API<br/>`aws_appsync_graphql_api` | ✓ API Gateway `google_api_gateway_api` (no managed GraphQL; the GraphQL server runs behind the gateway) | ✓ API Management (GraphQL API) `azurerm_api_management` (GraphQL APIs are children of the service) |
+
+## Operations and security
+
+| AWS | GCP | Azure |
+|---|---|---|
+| CloudWatch Log Group<br/>`aws_cloudwatch_log_group` | ✗ Cloud Logging bucket: holds no labels | ✓ Log Analytics workspace `azurerm_log_analytics_workspace` |
+| CloudWatch Metric Alarm<br/>`aws_cloudwatch_metric_alarm` | ✓ Cloud Monitoring alert policy `google_monitoring_alert_policy` | ✓ Azure Monitor metric alert `azurerm_monitor_metric_alert` |
+| CloudWatch Composite Alarm<br/>`aws_cloudwatch_composite_alarm` | ✓ Cloud Monitoring alert policy `google_monitoring_alert_policy` (several conditions combined in one policy) | ✓ Log search alert rule `azurerm_monitor_scheduled_query_rules_alert_v2` (conditions combined in one query)<br/>✓ Action group `azurerm_monitor_action_group` |
+| CloudFormation Stack<br/>`aws_cloudformation_stack` | ✗ Infrastructure Manager deployment: not scanned by tagctl | ✗ ARM deployment / deployment stack: deployments are not listed as resources |
+| CodeBuild Project<br/>`aws_codebuild_project` | ✗ Cloud Build trigger: takes string tags, not labels | ✗ Azure Pipelines: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
+| Secrets Manager Secret<br/>`aws_secretsmanager_secret` | ✓ Secret Manager secret `google_secret_manager_secret` | ✓ Key Vault `azurerm_key_vault` (secrets are children of the vault; the vault carries the tags) |
+| ACM Certificate<br/>`aws_acm_certificate` | ✓ Certificate Manager certificate `google_certificate_manager_certificate` | ✓ App Service certificate `azurerm_app_service_certificate`<br/>✓ Key Vault certificates `azurerm_key_vault` (certificates are children of the vault) |
+| KMS Key (customer-managed)<br/>`aws_kms_key` | ✓ Cloud KMS key `google_kms_crypto_key` | ✓ Key Vault keys `azurerm_key_vault` (keys are children of the vault)<br/>✓ Key Vault Managed HSM `azurerm_key_vault_managed_hardware_security_module` |
+| IAM Role<br/>`aws_iam_role` | ✗ Service account: holds no labels | ✓ User-assigned managed identity `azurerm_user_assigned_identity` |
+| CloudTrail Trail<br/>`aws_cloudtrail` | ✗ Cloud Audit Logs: always on; not a resource | ✗ Activity log: always on; not a resource |
+| Config Rule<br/>`aws_config_config_rule` | ✗ Organization Policy constraint: holds no labels | ✗ Azure Policy assignment: holds no tags |
+| GuardDuty Detector<br/>`aws_guardduty_detector` | ✗ Security Command Center: an organization-level service; not a resource | ✗ Microsoft Defender for Cloud: plans are subscription settings, not resources |
+| Access Analyzer<br/>`aws_accessanalyzer_analyzer` | ✗ Policy Analyzer: not a resource | ✗ Microsoft Entra access reviews: outside Azure Resource Manager |
+| ACM PCA Certificate Authority<br/>`aws_acmpca_certificate_authority` | ✓ CA Service pool `google_privateca_ca_pool`<br/>✓ CA Service certificate authority `google_privateca_certificate_authority` | ✗ No managed private CA: Key Vault issues through partner CAs |
+| Directory Service Directory<br/>`aws_directory_service_directory` | ✗ Managed Service for Microsoft AD: not scanned by tagctl | ✓ Microsoft Entra Domain Services `azurerm_active_directory_domain_service` |
+| Firewall Manager Policy<br/>`aws_fms_policy` | ✗ Hierarchical firewall policy: holds no labels | ✓ Firewall policy (Firewall Manager) `azurerm_firewall_policy` |
+| Roles Anywhere Trust Anchor<br/>`aws_rolesanywhere_trust_anchor` | ✗ Workload Identity Federation pool: holds no labels | ✗ Workload identity federation: a setting of an identity, outside Azure Resource Manager tags |
+| SSM Parameter<br/>`aws_ssm_parameter` | ✓ Secret Manager secret `google_secret_manager_secret` (Parameter Manager is the closer match but is not scanned yet) | ✓ App Configuration store `azurerm_app_configuration` |
+| SSM Document (owned)<br/>`aws_ssm_document` | ✗ OS Config patch deployment: holds no labels | ✓ Automation runbook `azurerm_automation_runbook` |
+| Incident Manager Response Plan<br/>`aws_ssmincidents_response_plan` | ✗ No incident manager: no managed equivalent | ✗ No incident manager: no managed equivalent |
+| Well-Architected Workload<br/>`aws_wellarchitected_workload` | ✗ Architecture Framework: guidance, not a resource | ✗ Well-Architected Review / Advisor: not a resource |
+| DRS Source Server<br/>`aws_drs_source_server` | ✓ Backup and DR `google_backup_dr_backup_vault` | ✓ Site Recovery `azurerm_recovery_services_vault` (replicated items are children of the vault) |
+
+## Developer tools
+
+| AWS | GCP | Azure |
+|---|---|---|
+| CodeCommit Repository<br/>`aws_codecommit_repository` | ✗ Secure Source Manager: not scanned by tagctl | ✗ Azure Repos: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
+| CodePipeline<br/>`aws_codepipeline` | ✓ Cloud Deploy delivery pipeline `google_clouddeploy_delivery_pipeline` | ✗ Azure Pipelines: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
+| CodeArtifact Domain<br/>`aws_codeartifact_domain` | ✗ Artifact Registry (no domain): repositories are not grouped in a domain | ✗ Azure Artifacts: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
+| CodeArtifact Repository<br/>`aws_codeartifact_repository` | ✓ Artifact Registry repository `google_artifact_registry_repository` | ✗ Azure Artifacts: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
+| Service Catalog Portfolio<br/>`aws_servicecatalog_portfolio` | ✗ Service Catalog (retired): no managed equivalent | ✓ Managed application definition `azurerm_managed_application_definition` |
+{/* END GENERATED */}
+
+## Writing one policy for three clouds
+
+Required tags apply to every resource on every cloud, so the policy itself needs
+nothing per cloud. Rules and `ignore` select resources by type: list the
+counterparts together, or use one glob per cloud.
+
+```yaml
+rules:
+  defaults:
+    # Object storage on the three clouds (globs are path.Match: no {a,b})
+    - resource: aws_s3_bucket
+      set:
+        data-classification: internal
+    - resource: google_storage_bucket
+      set:
+        data-classification: internal
+    - resource: azurerm_storage_account
+      set:
+        data-classification: internal
+
+ignore:
+  resources:
+    # Monitoring alerts on the three clouds
+    - aws_cloudwatch_metric_alarm
+    - google_monitoring_alert_policy
+    - azurerm_monitor_metric_alert
+```
+
+GCP label keys and values are lowercase, with letters, digits, `_` and `-`
+only, and values of up to 63 characters; AWS and Azure tags allow much more.
+A value that is valid on AWS (`Cost Center`, `owner@example.com`) can be
+refused on GCP: keep shared tag values within the GCP rules.

@@ -392,6 +392,11 @@ In `docs/providers/aws.mdx`:
 - Add the service to the right list in "How tags are read": inline tags,
   per-resource fallback, or skipped without `tag:GetResources`.
 
+Add the type to `Entries` in `internal/equivalence/equivalence.go`, with its
+GCP and Azure counterparts (or why there is none), and regenerate
+`docs/providers/equivalence.mdx` with `go test ./internal/equivalence -update`.
+`TestEntries_EveryAWSTypeOnce` fails until you do.
+
 Bump the resource type count everywhere it appears: `README.md` (twice),
 `CONTRIBUTING.md`, `AGENTS.md`, `docs/providers/aws.mdx`,
 `docs/introduction.mdx` (twice), `docs/configuration.mdx`,
