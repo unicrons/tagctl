@@ -133,6 +133,40 @@ func TestRestAssets_Search(t *testing.T) {
 	}
 }
 
+func TestRestAssets_SearchSkipsRefusedTypes(t *testing.T) {
+	var calls [][]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		types := r.URL.Query()["assetTypes"]
+		calls = append(calls, types)
+		if slices.Contains(types, "retired.googleapis.com/Thing") {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"code":400,"message":"retired.googleapis.com/Thing is not supported"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"results":[{"name":"//pubsub.googleapis.com/projects/my-project/topics/a","assetType":"pubsub.googleapis.com/Topic"}]}`)
+	}))
+	t.Cleanup(server.Close)
+	svc, err := cloudasset.NewService(context.Background(), option.WithEndpoint(server.URL+"/"), option.WithoutAuthentication(), option.WithHTTPClient(server.Client()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []asset
+	err = restAssets{svc: svc}.Search(context.Background(), "my-project", []string{"pubsub.googleapis.com/Topic", "retired.googleapis.com/Thing"}, func(a asset) { got = append(got, a) })
+	if err != nil || len(got) != 1 || len(calls) != 3 {
+		t.Errorf("Search() = %+v, %v after calls %v, want the topic and the refused type left out", got, err, calls)
+	}
+
+	denied := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":{"code":403,"message":"denied"}}`)
+	}))
+	t.Cleanup(denied.Close)
+	svc, _ = cloudasset.NewService(context.Background(), option.WithEndpoint(denied.URL+"/"), option.WithoutAuthentication(), option.WithHTTPClient(denied.Client()))
+	if err = (restAssets{svc: svc}).Search(context.Background(), "my-project", []string{"a.googleapis.com/A", "b.googleapis.com/B"}, func(asset) {}); err == nil {
+		t.Error("a denied search must be an error, not searched type by type")
+	}
+}
+
 func TestCatalog(t *testing.T) {
 	seenAsset, seenType := map[string]bool{}, map[string]bool{}
 	for _, k := range catalog {

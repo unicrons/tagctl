@@ -42,7 +42,26 @@ func (r restLabels) url(kind assetKind, name string) (string, error) {
 		// The v1 API addresses zonal clusters under locations too.
 		path = strings.Replace(path, "/zones/", "/locations/", 1)
 	}
-	return r.rewrite(kind.Base + path), nil
+	base := kind.Base
+	if kind.Regional {
+		location := locationOf(path)
+		if location == "" || location == "global" {
+			return "", fmt.Errorf("invalid id %q: %s needs a regional location", name, kind.Type)
+		}
+		base = strings.Replace(base, "https://", "https://"+location+"-", 1)
+	}
+	return r.rewrite(base + path), nil
+}
+
+// locationOf is the location segment of projects/p/locations/<location>/...
+func locationOf(path string) string {
+	parts := strings.Split(path, "/")
+	for i := 0; i+1 < len(parts); i++ {
+		if parts[i] == "locations" {
+			return parts[i+1]
+		}
+	}
+	return ""
 }
 
 // rewrite points an https URL at the test endpoint, when there is one.
@@ -90,7 +109,13 @@ func (r restLabels) Update(ctx context.Context, kind assetKind, name string, set
 		_, err = r.call(ctx, http.MethodPost, url+":setResourceLabels",
 			map[string]any{"resourceLabels": merged, "labelFingerprint": current["labelFingerprint"]}, "")
 	case writeMask:
-		_, err = r.call(ctx, http.MethodPatch, url+"?updateMask="+labelsField, map[string]any{labelsField: merged}, "")
+		mask := kind.Mask
+		if mask == "" {
+			mask = kind.Labels
+		}
+		_, err = r.call(ctx, http.MethodPatch, url+"?updateMask="+mask, nest(kind.Labels, merged), "")
+	case writePatch:
+		_, err = r.call(ctx, http.MethodPatch, url, nest(kind.Labels, merged), "")
 	case writeWrapped:
 		_, err = r.call(ctx, http.MethodPatch, url, map[string]any{kind.Wrapper: map[string]any{labelsField: merged}, kind.Mask: labelsField}, "")
 	case writeMerge:

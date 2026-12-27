@@ -29,6 +29,9 @@ const (
 	// writeGKE: GET the resourceLabels and labelFingerprint, POST
 	// <name>:setResourceLabels.
 	writeGKE
+	// writePatch: GET, then PATCH <name> with the whole map and no mask, for
+	// APIs whose patch is partial by itself (Cloud DNS).
+	writePatch
 )
 
 // assetKind is one resource type tagctl scans and labels: the Cloud Asset
@@ -45,8 +48,12 @@ type assetKind struct {
 	// Labels is the dotted path of the labels in the resource: labels,
 	// resourceLabels, settings.userLabels.
 	Labels string
-	// Wrapper and Mask name the body fields of writeWrapped.
+	// Wrapper and Mask name the body fields of writeWrapped. With
+	// writeMask, Mask is the updateMask when it is not the labels path.
 	Wrapper, Mask string
+	// Regional puts the location of the resource in front of the host of
+	// Base, as Vertex AI wants (europe-west1-aiplatform.googleapis.com).
+	Regional bool
 	// Get and Update are the IAM permissions that read and write the labels.
 	Get, Update string
 }
@@ -118,7 +125,30 @@ var catalog = []assetKind{
 	{AssetType: "pubsub.googleapis.com/Subscription", Type: "google_pubsub_subscription", Style: writeWrapped,
 		Base: "https://pubsub.googleapis.com/v1/", Labels: labelsField, Wrapper: "subscription", Mask: "updateMask",
 		Get: "pubsub.subscriptions.get", Update: "pubsub.subscriptions.update"},
+	// Serverless, networking and delivery
+	masked("run.googleapis.com/Service", "google_cloud_run_v2_service", "https://run.googleapis.com/v2/", "run.services"),
+	{AssetType: "dns.googleapis.com/ManagedZone", Type: "google_dns_managed_zone", Style: writePatch,
+		Base: "https://dns.googleapis.com/dns/v1/", Labels: labelsField, Get: "dns.managedZones.get", Update: "dns.managedZones.update"},
+	masked("apigateway.googleapis.com/Gateway", "google_api_gateway_gateway", "https://apigateway.googleapis.com/v1/", "apigateway.gateways"),
+	masked("apigateway.googleapis.com/Api", "google_api_gateway_api", "https://apigateway.googleapis.com/v1/", "apigateway.apis"),
+	masked("clouddeploy.googleapis.com/DeliveryPipeline", "google_clouddeploy_delivery_pipeline", "https://clouddeploy.googleapis.com/v1/", "clouddeploy.deliveryPipelines"),
+	// Storage, backup and migration
+	masked("netapp.googleapis.com/StoragePool", "google_netapp_storage_pool", "https://netapp.googleapis.com/v1/", "netapp.storagePools"),
+	masked("netapp.googleapis.com/Volume", "google_netapp_volume", "https://netapp.googleapis.com/v1/", "netapp.volumes"),
+	masked("backupdr.googleapis.com/BackupVault", "google_backup_dr_backup_vault", "https://backupdr.googleapis.com/v1/", "backupdr.backupVaults"),
+	masked("datamigration.googleapis.com/MigrationJob", "google_database_migration_service_migration_job", "https://datamigration.googleapis.com/v1/", "datamigration.migrationjobs"),
+	// Streaming and machine learning
+	masked("managedkafka.googleapis.com/Cluster", "google_managed_kafka_cluster", "https://managedkafka.googleapis.com/v1/", "managedkafka.clusters"),
+	masked("datastream.googleapis.com/Stream", "google_datastream_stream", "https://datastream.googleapis.com/v1/", "datastream.streams"),
+	{AssetType: "aiplatform.googleapis.com/Endpoint", Type: "google_vertex_ai_endpoint", Style: writeMask, Regional: true,
+		Base: "https://aiplatform.googleapis.com/v1/", Labels: labelsField, Get: "aiplatform.endpoints.get", Update: "aiplatform.endpoints.update"},
+	masked("notebooks.googleapis.com/Instance", "google_workbench_instance", "https://notebooks.googleapis.com/v2/", "notebooks.instances"),
+	// Operations
+	{AssetType: "monitoring.googleapis.com/AlertPolicy", Type: "google_monitoring_alert_policy", Style: writeMask,
+		Base: "https://monitoring.googleapis.com/v3/", Labels: "userLabels", Get: "monitoring.alertPolicies.get", Update: "monitoring.alertPolicies.update"},
 	// Security
+	masked("privateca.googleapis.com/CaPool", "google_privateca_ca_pool", "https://privateca.googleapis.com/v1/", "privateca.caPools"),
+	masked("privateca.googleapis.com/CertificateAuthority", "google_privateca_certificate_authority", "https://privateca.googleapis.com/v1/", "privateca.certificateAuthorities"),
 	masked("secretmanager.googleapis.com/Secret", "google_secret_manager_secret", "https://secretmanager.googleapis.com/v1/", "secretmanager.secrets"),
 	masked("cloudkms.googleapis.com/CryptoKey", "google_kms_crypto_key", "https://cloudkms.googleapis.com/v1/", "cloudkms.cryptoKeys"),
 	masked("certificatemanager.googleapis.com/Certificate", "google_certificate_manager_certificate", "https://certificatemanager.googleapis.com/v1/", "certificatemanager.certs"),
@@ -162,4 +192,14 @@ func fullName(name string) (host, rest string, ok bool) {
 	}
 	host, rest, ok = strings.Cut(trimmed, "/")
 	return host, rest, ok && host != "" && rest != ""
+}
+
+// ResourceTypes are the Terraform types of every resource tagctl scans and
+// labels on GCP, in catalog order.
+func ResourceTypes() []string {
+	types := make([]string, len(catalog))
+	for i, k := range catalog {
+		types[i] = k.Type
+	}
+	return types
 }
