@@ -386,6 +386,14 @@ Every copy on this page is checked against those files by
 
 ### Read-Only (Scan)
 
+<Warning>
+  **The scan role reads more than tags.** `lambda:ListFunctions` returns each function's environment
+  variables, `glue:GetJobs` each job's default arguments and `cloudformation:DescribeStacks` each
+  stack's outputs; IAM has no narrower action for those listings. Grant the role like one that
+  reads configuration, and keep secrets in Secrets Manager or Parameter Store. `apigateway:GET` is
+  limited to the API listings, since on `"*"` it would read API key values.
+</Warning>
+
 ```json
 {
   "Version": "2012-10-17",
@@ -393,7 +401,9 @@ Every copy on this page is checked against those files by
     {
       "Sid": "BulkTags",
       "Effect": "Allow",
-      "Action": ["tag:GetResources"],
+      "Action": [
+        "tag:GetResources"
+      ],
       "Resource": "*"
     },
     {
@@ -428,7 +438,6 @@ Every copy on this page is checked against those files by
         "elasticloadbalancing:DescribeTargetGroups",
         "elasticloadbalancing:DescribeTags",
         "globalaccelerator:ListTagsForResource",
-        "apigateway:GET",
         "route53:ListHostedZones",
         "cloudfront:ListDistributions",
         "s3:ListAllMyBuckets",
@@ -518,6 +527,17 @@ Every copy on this page is checked against those files by
         "ce:GetCostAndUsage"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "ApiGatewayListing",
+      "Effect": "Allow",
+      "Action": [
+        "apigateway:GET"
+      ],
+      "Resource": [
+        "arn:aws:apigateway:*::/restapis",
+        "arn:aws:apigateway:*::/apis"
+      ]
     },
     {
       "Sid": "PerResourceTagFallback",

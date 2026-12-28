@@ -48,6 +48,10 @@ func newRestPermissions(cred azcore.TokenCredential, opts *arm.ClientOptions) (*
 
 func (r *restPermissions) Permissions(ctx context.Context, scope string) ([]rolePermission, error) {
 	next := strings.TrimSuffix(r.client.Endpoint(), "/") + scope + "/providers/Microsoft.Authorization/permissions?api-version=" + url.QueryEscape(permissionsAPIVersion)
+	links, err := newPager(r.client.Endpoint())
+	if err != nil {
+		return nil, err
+	}
 	var permissions []rolePermission
 	for next != "" {
 		page, err := r.page(ctx, next)
@@ -56,6 +60,9 @@ func (r *restPermissions) Permissions(ctx context.Context, scope string) ([]role
 		}
 		permissions = append(permissions, page.Value...)
 		next = page.NextLink
+		if err = links.next(next); err != nil {
+			return nil, err
+		}
 	}
 	return permissions, nil
 }

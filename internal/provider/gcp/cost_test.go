@@ -86,7 +86,8 @@ func TestRestBilling_Pages(t *testing.T) {
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/projects/p1/queries"):
 			body, _ := io.ReadAll(r.Body)
-			if !strings.Contains(string(body), `"useLegacySql":false`) || !strings.Contains(string(body), `"name":"tag"`) {
+			if !strings.Contains(string(body), `"useLegacySql":false`) || !strings.Contains(string(body), `"name":"tag"`) ||
+				!strings.Contains(string(body), `"maximumBytesBilled":"1099511627776"`) {
 				t.Errorf("request %s", body)
 			}
 			_, _ = io.WriteString(w, `{"jobComplete":false,"jobReference":{"jobId":"j1","location":"EU"}}`)

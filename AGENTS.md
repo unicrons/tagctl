@@ -334,7 +334,12 @@ Colour is per stream: `log.UseColor(w)` is the single decision (a terminal and
 write a raw ANSI code. Spinners animate only on a terminal. Values from cloud
 data or user files, and the file paths a command echoes, go through
 `printable()` before reaching a table or a stderr notice; log lines (`log.write`) and the `Error:` line in `main` go
-through `log.Printable`, which keeps line breaks and tabs
+through `log.Printable`, which keeps line breaks and tabs. Both replace control and format
+characters (`log.Hidden`: bidi overrides, zero-width, U+2028/2029) and the first `:` of a line
+starting with `::` (`log.NoCommand`), so a value cannot inject a GitHub Actions workflow command;
+`log.write` also flattens line breaks in string, error and Stringer arguments. Markdown report
+cells holding values from the accounts use `markdownCode` (a code span, `|` escaped), never
+`markdownCell` alone: escaping does not stop `@mentions`, `#refs` or autolinks
 
 ## Configuration File (tagctl.yaml)
 
@@ -666,6 +671,12 @@ files:
   so the browser filters by comparing indexes and never re-aggregates
 - `plan-YYYYMMDD-HHMMSS.json` — remediation plan
 
+Every output file goes through `createReport`/`writePrivateFile` (`internal/cli/files.go`):
+remove what is at the path, then `O_EXCL` with 0600, so a planted symlink is not followed and a
+planted file does not keep looser permissions. The latest-file lookups (`FindLatestPlanInDir`,
+`findLatestScanIn`, `findRecentScans`) take only `pickable` entries: regular files, not
+symlinks, owned by the current user on Unix. `init` creates `tagctl.yaml` with `O_EXCL`.
+
 The gate flags (`--sarif`, `--junit`, `--ocsf`) on `scan`/`evaluate`/`terraform`
 write extra machine-readable reports (mode 0600, `createReport`) wherever the
 flag points. SARIF anchors results to the config file read
@@ -822,7 +833,8 @@ Check a pipeline change without publishing: `goreleaser check`, then
 `actions/setup-go`, `go install ...@<version>` (default: the action ref; a
 `uses: ./` checkout has no ref and builds from `github.action_path`), then
 tagctl with the `args` input. Inputs reach the scripts through `env:` only,
-never `${{ inputs.* }}` inside `run:`. `.github/workflows/action-test.yml` runs
+never `${{ inputs.* }}` inside `run:`. tagctl runs between `::stop-commands::<random token>`
+and `::<token>::`, so its output cannot issue workflow commands. `.github/workflows/action-test.yml` runs
 it from the checkout when `action.yml` changes; the contract is
 `docs/integrations/github-action.mdx`.
 
@@ -921,3 +933,23 @@ Install with: `make hooks`
     beyond; periods align to the window end, a leading remainder is `Partial`
     and excluded from `CostChange`/`CostProjection`). Never add a call per
     period. `cost` has no mock mode; `costExplorerAPI` is mocked in tests
+
+## Apply Scope Guards
+
+`apply` only writes where `scan` could have looked, whatever the plan file says; keep these
+checks when touching a provider's write path:
+
+- **Routing** (`engine.NewApplier`): a change without an account reaches the provider of that
+  name only when exactly one is configured.
+- **AWS** (`Provider.checkTarget`, in `TagResource` and `RemoveTags`): the ARN's account and
+  partition must be the provider's, and for EC2-family types the ID must match the ARN.
+- **GCP** (`checkWritableName`, `checkProject`): names under `projects/<id or number>` of the
+  configured project, no `?#%@\`, whitespace, empty, `.` or `..` segments, valid locations;
+  buckets of another project number are refused. Label writes go through `googleOnlyClient`
+  (https `*.googleapis.com` only, 3-minute timeout). BigQuery cost queries cap
+  `MaximumBytesBilled` at 1 TiB with a 15-minute deadline.
+- **Azure** (`checkScope`): plain Resource Manager IDs in the provider's subscription and
+  resource groups; `nextLink` pages are followed only on the same https host, without repeats,
+  up to `maxPages` (`pages.go`). `limitAzureToPlan` drops non-GUID subscriptions.
+- **Kubernetes** (`checkScope`): configured types and namespaces only; keys under
+  `kubernetes.io`/`k8s.io` and their subdomains are refused except `app.kubernetes.io`.

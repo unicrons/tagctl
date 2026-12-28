@@ -83,6 +83,10 @@ func (r restCost) Query(ctx context.Context, scope string, query costQuery) ([]c
 		return nil, err
 	}
 	next := strings.TrimSuffix(r.client.Endpoint(), "/") + scope + "/providers/Microsoft.CostManagement/query?api-version=" + url.QueryEscape(costAPIVersion)
+	links, err := newPager(r.client.Endpoint())
+	if err != nil {
+		return nil, err
+	}
 	var pages []costResult
 	for next != "" {
 		page, err := r.page(ctx, next, body)
@@ -91,6 +95,9 @@ func (r restCost) Query(ctx context.Context, scope string, query costQuery) ([]c
 		}
 		pages = append(pages, page)
 		next = page.Properties.NextLink
+		if err = links.next(next); err != nil {
+			return nil, err
+		}
 	}
 	return pages, nil
 }

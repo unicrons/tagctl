@@ -339,6 +339,28 @@ func TestLimitAzureToPlan(t *testing.T) {
 	}
 }
 
+func TestLimitAzureToPlan_DropsSubscriptionsTheRunDoesNotScan(t *testing.T) {
+	plan := &types.Plan{Changes: []types.TagChange{
+		{Resource: types.Resource{Provider: providerAzure, Account: "not-a-guid/../x"}},
+		{Resource: types.Resource{Provider: providerAzure, Account: subA}},
+		{Resource: types.Resource{Provider: providerAzure, Account: subB}},
+	}}
+
+	t.Setenv("AZURE_SUBSCRIPTION_ID", "")
+	cfg := &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{}}}}
+	limitAzureToPlan(cfg, plan)
+	if len(cfg.Clouds.Azure) != 2 || cfg.Clouds.Azure[0].Subscription != subA || cfg.Clouds.Azure[1].Subscription != subB {
+		t.Errorf("clouds.azure = %+v, want the two GUIDs only", cfg.Clouds.Azure)
+	}
+
+	t.Setenv("AZURE_SUBSCRIPTION_ID", subB)
+	cfg = &config.Config{Clouds: config.CloudsConfig{Azure: []config.AzureAccount{{}}}}
+	limitAzureToPlan(cfg, plan)
+	if len(cfg.Clouds.Azure) != 1 || cfg.Clouds.Azure[0].Subscription != subB {
+		t.Errorf("clouds.azure = %+v, want only AZURE_SUBSCRIPTION_ID", cfg.Clouds.Azure)
+	}
+}
+
 func TestAuthWhoami_AzureDiscoveryFailure(t *testing.T) {
 	useAzureSubscriptions(t, nil, errors.New("no login"))
 	cfg := writeFixture(t, t.TempDir(), "tagctl.yaml", "clouds:\n  azure:\n    - auth: az_cli\n"+demoPolicy)

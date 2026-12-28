@@ -212,8 +212,8 @@ func TestApplyInteractive_AppliesApprovedAndReportsSkipped(t *testing.T) {
 		t.Fatalf("apply -i error = %v\n%s", run.err, run.stderr)
 	}
 	for _, want := range []string{
-		"[1/2] aws_lambda_function.handler (owner: team@example.com)",
-		"[2/2] aws_lambda_function.handler (environment: prod)",
+		"[1/2] aws_lambda_function arn:aws:lambda:us-east-1:123456789012:function:handler (owner: team@example.com)",
+		"[2/2] aws_lambda_function arn:aws:lambda:us-east-1:123456789012:function:handler (environment: prod)",
 		"Applied successfully: 2 changes\n",
 		"Skipped: 2 changes\n",
 		"Errors: 0\n",

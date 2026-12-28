@@ -92,7 +92,7 @@ func writeMarkdownTags(out *bufio.Writer, scan *types.ScanResult) {
 			policy += " on " + scope
 		}
 		fmt.Fprintf(out, "| %s | %s | %s | %d | %d | %d |\n",
-			markdownCell(stats.Tag), markdownCell(policy), markdownPct(stats.CompliancePct), stats.Present, stats.Missing, stats.Invalid)
+			markdownCode(stats.Tag), markdownCell(policy), markdownPct(stats.CompliancePct), stats.Present, stats.Missing, stats.Invalid)
 	}
 }
 
@@ -146,7 +146,7 @@ func writeMarkdownTypes(out *bufio.Writer, failed []types.Finding, limit int) {
 	fmt.Fprint(out, "| Resource type | Failing resources | Failed findings |\n")
 	fmt.Fprint(out, "| --- | ---: | ---: |\n")
 	for _, row := range rows {
-		fmt.Fprintf(out, "| %s | %d | %d |\n", markdownCell(row.name), row.resources, row.findings)
+		fmt.Fprintf(out, "| %s | %d | %d |\n", markdownCode(row.name), row.resources, row.findings)
 	}
 }
 
@@ -165,8 +165,8 @@ func writeMarkdownFindings(out *bufio.Writer, failed []types.Finding, limit int)
 	for i := range failed {
 		finding := &failed[i]
 		fmt.Fprintf(out, "| %s | %s | %s | %s |\n",
-			markdownCell(finding.Resource.Identity()), markdownCell(finding.Resource.Type),
-			markdownCell(finding.Tag), markdownCell(markdownReason(finding)))
+			markdownCode(finding.Resource.Identity()), markdownCode(finding.Resource.Type),
+			markdownCode(finding.Tag), markdownCode(markdownReason(finding)))
 	}
 }
 
@@ -198,6 +198,55 @@ func plural(n int, noun string) string {
 		return noun
 	}
 	return noun + "s"
+}
+
+// markdownCode puts a value from the scanned accounts in a table cell as a
+// code span. GitHub turns @user and @org/team into mentions, #123 and
+// org/repo#1 into references and bare URLs into links in plain text, even
+// with every Markdown character escaped; inside a code span it does none of
+// that. The fence is one backtick longer than the longest run in the value,
+// a | stays escaped (GFM splits table cells before reading code spans), and
+// line breaks and control and format characters go, as in markdownCell.
+func markdownCode(value string) string {
+	clean := make([]rune, 0, len(value))
+	for _, r := range value {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			clean = append(clean, ' ')
+		case unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029':
+		default:
+			clean = append(clean, r)
+		}
+	}
+	var cell strings.Builder
+	run, longest := 0, 0
+	for i, r := range clean {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+		switch {
+		case r == '|':
+			cell.WriteString(`\|`)
+		case r == '\\' && i+1 < len(clean) && clean[i+1] == '|':
+			// GFM reads a backslash pair before it reads \|, so a backslash
+			// right before a pipe is doubled for the pipe to stay escaped.
+			cell.WriteString(`\\`)
+		default:
+			cell.WriteRune(r)
+		}
+	}
+	content := strings.TrimSpace(cell.String())
+	if content == "" {
+		return ""
+	}
+	fence := strings.Repeat("`", longest+1)
+	if strings.HasPrefix(content, "`") || strings.HasSuffix(content, "`") {
+		content = " " + content + " "
+	}
+	return fence + content + fence
 }
 
 // markdownSpecials are the characters that would end a table cell or start

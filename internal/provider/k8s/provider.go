@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/unicrons/tagctl/internal/config"
+	"github.com/unicrons/tagctl/internal/log"
 	"github.com/unicrons/tagctl/internal/provider"
 	"github.com/unicrons/tagctl/internal/types"
 )
@@ -120,6 +121,13 @@ func restConfig(cluster config.KubernetesCluster) (*rest.Config, origin, error) 
 	cfg, err := clientConfig.ClientConfig()
 	if err != nil {
 		return nil, origin{}, provider.NewProviderError(providerName, "load_kubeconfig", cluster.Kubeconfig, err)
+	}
+
+	// A kubeconfig named in tagctl.yaml can come with a repository; its exec
+	// plugin runs a command of its author's choosing, as kubectl would.
+	if cluster.Kubeconfig != "" && cfg.ExecProvider != nil {
+		log.Info("Kubernetes: cluster %s: the kubeconfig %s runs %q to get credentials; check it if the config file is not yours",
+			cluster.Name, cluster.Kubeconfig, cfg.ExecProvider.Command)
 	}
 
 	resolved := origin{context: cluster.Context, source: kubeconfigSource(cluster.Kubeconfig, os.Getenv(clientcmd.RecommendedConfigPathEnvVar))}
@@ -290,6 +298,9 @@ func (p *Provider) ApplyTags(ctx context.Context, resourceID string, tags map[st
 	if err != nil {
 		return provider.NewProviderError(providerName, "apply_labels", resourceID, err)
 	}
+	if err = p.checkScope(resourceType, namespace, name, slices.Collect(maps.Keys(tags))); err != nil {
+		return provider.NewProviderError(providerName, "apply_labels", resourceID, err)
+	}
 
 	patch, err := p.tagPatch(tags)
 	if err != nil {
@@ -334,6 +345,9 @@ func (p *Provider) RemoveTags(ctx context.Context, resource types.Resource, keys
 	if err != nil {
 		return provider.NewProviderError(providerName, "remove_labels", resource.ID, err)
 	}
+	if err = p.checkScope(resourceType, namespace, name, keys); err != nil {
+		return provider.NewProviderError(providerName, "remove_labels", resource.ID, err)
+	}
 
 	// A null value in a JSON merge patch deletes the key.
 	labels := make(map[string]any, len(keys))
@@ -349,6 +363,50 @@ func (p *Provider) RemoveTags(ctx context.Context, resource types.Resource, keys
 		return provider.NewProviderError(providerName, "remove_labels", resource.ID, err)
 	}
 	return p.patchLabels(ctx, "remove_labels", resource.ID, resourceType, namespace, name, patch)
+}
+
+// checkScope refuses a write the scan could not have proposed: a resource
+// type the cluster does not scan, a namespace outside the configured ones,
+// or a key under a prefix Kubernetes reserves (kubernetes.io, k8s.io and
+// their subdomains, where labels such as pod-security.kubernetes.io/enforce
+// change how the cluster treats the resource). app.kubernetes.io, the
+// recommended application labels, stays writable.
+func (p *Provider) checkScope(resourceType, namespace, name string, keys []string) error {
+	if slices.Contains(config.KubernetesResourceTypes, resourceType) && !slices.Contains(p.resourceTypes, resourceType) {
+		return fmt.Errorf("resource type %q is not scanned on cluster %s", resourceType, p.cluster.Name)
+	}
+	ns := namespace
+	if resourceType == ResourceTypeNamespace {
+		ns = name
+	}
+	if len(p.namespaces) > 0 && ns != "" && !slices.Contains(p.namespaces, ns) {
+		return fmt.Errorf("namespace %q is not scanned on cluster %s", ns, p.cluster.Name)
+	}
+	for _, key := range keys {
+		if reservedKey(key) {
+			return fmt.Errorf("key %q is under a prefix Kubernetes reserves; tagctl does not write it", key)
+		}
+	}
+	return nil
+}
+
+// reservedKey reports whether a label or annotation key has a prefix
+// Kubernetes reserves for itself, except app.kubernetes.io.
+func reservedKey(key string) bool {
+	prefix, _, found := strings.Cut(key, "/")
+	if !found {
+		return false
+	}
+	prefix = strings.ToLower(prefix)
+	if prefix == "app.kubernetes.io" {
+		return false
+	}
+	for _, reserved := range []string{"kubernetes.io", "k8s.io"} {
+		if prefix == reserved || strings.HasSuffix(prefix, "."+reserved) {
+			return true
+		}
+	}
+	return false
 }
 
 // patchLabels sends a label merge patch to the resource a parsed ID names.

@@ -218,8 +218,13 @@ predefined `roles/cloudasset.viewer` also covers `scan`.
 <Warning>
   Outside Compute Engine, the permission that writes labels writes the whole resource:
   `storage.buckets.update`, `container.clusters.update` or `cloudsql.instances.update` let their
-  holder change any setting, not only labels. Grant `tagctlApply` only where tagctl writes, drop
-  the services it should not touch from the role, and keep it off the identity that scans.
+  holder change any setting, not only labels: make a bucket public, turn off deletion
+  protection, change a cluster's network. A plan file is therefore as sensitive as the role
+  itself: whoever can edit the plan `apply` reads can ask for any of those writes (tagctl only
+  sends labels, but the identity could do more). Grant `tagctlApply` only where tagctl writes,
+  drop the services it should not touch from the role, bind it per resource or with an
+  [IAM Condition](https://cloud.google.com/iam/docs/conditions-overview) where you can, and keep
+  it off the identity that scans.
 </Warning>
 
 ## How labels are written
@@ -278,6 +283,14 @@ labels, so there is no `vpc` relation.
 
 - **Label syntax is checked before the API call.** `apply` fails every change of a resource whose
   plan holds an invalid label, names the label in the error and sends nothing for that resource.
+- **`apply` writes only to the scanned project, on Google hosts.** A plan entry is refused when
+  its name is not under `projects/<project>` (the ID or the number of the configured project),
+  holds `?`, `#`, `%`, `@`, `\`, whitespace, empty, `.` or `..` segments, or an invalid location,
+  and a bucket is refused when it belongs to another project. Label writes go only to
+  `https://*.googleapis.com` and each call gives up after three minutes, so a crafted plan cannot
+  send the access token elsewhere.
+- **`tagctl cost` caps the BigQuery query.** It bills at most 1 TiB and gives up after 15
+  minutes; a billing export larger than that fails instead of running up the bill.
 - **What cannot be read makes the scan partial** (`--allow-partial` accepts it): a Cloud Asset
   Inventory search that fails (then only instances, disks and buckets are scanned), and, in that
   case, zones or regions the Compute Engine API reports as unreachable. The error names what was

@@ -17,7 +17,7 @@ GOVET=$(GOCMD) vet
 
 # Development tools, pinned to the versions .github/workflows/ci.yml uses
 GOLANGCI_LINT_VERSION := v2.13.2
-TRUFFLEHOG_VERSION := v3.97.9
+TRUFFLEHOG_VERSION := v3.100.2
 TOOLS_BIN := $(or $(shell $(GOCMD) env GOBIN),$(shell $(GOCMD) env GOPATH)/bin)
 GOLANGCI_LINT := $(or $(wildcard $(TOOLS_BIN)/golangci-lint),$(shell command -v golangci-lint))
 
@@ -136,8 +136,7 @@ check-fmt:
 tools:
 	@mkdir -p "$(TOOLS_BIN)"
 	GOBIN="$(TOOLS_BIN)" $(GOCMD) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-	@script=$$(curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/$(TRUFFLEHOG_VERSION)/scripts/install.sh) && \
-		printf '%s\n' "$$script" | sh -s -- -b "$(TOOLS_BIN)" $(TRUFFLEHOG_VERSION)
+	@scripts/install-trufflehog.sh $(TRUFFLEHOG_VERSION) "$(TOOLS_BIN)"
 	@echo "Installed into $(TOOLS_BIN). Run 'make hooks' to enable pre-commit checks."
 
 ## setup: Complete development setup (tools + hooks)

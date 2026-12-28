@@ -7,13 +7,13 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"text/tabwriter"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/unicrons/tagctl/internal/log"
 	"github.com/unicrons/tagctl/internal/report"
 	"github.com/unicrons/tagctl/internal/types"
 )
@@ -249,22 +249,17 @@ func printFindingsTable(out io.Writer, findings []types.Finding) {
 	}
 }
 
-// printable replaces control characters so a tag value cannot drive the
-// terminal through escape sequences.
+// printable replaces control and format characters, so a tag value cannot
+// drive the terminal through escape sequences or reorder what it shows with
+// bidi overrides, and a value starting a line cannot be read by GitHub
+// Actions as a workflow command (see log.Printable).
 func printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+	return log.NoCommand(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || log.Hidden(r) {
 			return '?'
 		}
 		return r
-	}, s)
-}
-
-// createReport opens an output file readable only by the current user: scan
-// reports carry every tag value and ARN of the account.
-func createReport(path string) (*os.File, error) {
-	// #nosec G304 -- the output path is derived from the user's own output directory.
-	return os.OpenFile(filepath.Clean(path), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	}, s))
 }
 
 // writeScanJSON writes scan results to a JSON file.

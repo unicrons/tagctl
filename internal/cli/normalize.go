@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/engine"
@@ -187,8 +187,13 @@ func normalizeOptionsFrom(cmd *cobra.Command) (engine.NormalizeOptions, error) {
 	opts := engine.DefaultNormalizeOptions()
 
 	// The config is optional here: normalize works without a policy, it just
-	// loses the allowed-value anchoring.
+	// loses the allowed-value anchoring. A config file that is there but does
+	// not load is an error, not a silent fallback: its ignore_tags and
+	// allowed values would quietly stop applying to the plan normalize writes.
 	cfg, err := loadConfig()
+	if err != nil && viper.ConfigFileUsed() != "" {
+		return opts, fmt.Errorf("failed to load %s: %w", printable(viper.ConfigFileUsed()), err)
+	}
 	if err == nil && cfg != nil {
 		applyNormalizeConfig(&opts, cfg)
 	}
@@ -246,7 +251,7 @@ func writeNormalizePlan(result *types.NormalizeResult, path string) error {
 		return fmt.Errorf("failed to encode plan: %w", err)
 	}
 
-	if err := os.WriteFile(filepath.Clean(path), data, 0o600); err != nil {
+	if err := writePrivateFile(path, data); err != nil {
 		return fmt.Errorf("failed to write plan file: %w", err)
 	}
 
@@ -317,7 +322,7 @@ func writeNormalizeExamples(w io.Writer, result *types.NormalizeResult) {
 				note = " (transitive, not in the plan)"
 			}
 
-			fmt.Fprintf(w, "  %s=%q%s: %s%s\n", printable(cluster.Tag), variant.Value, note, strings.Join(shown, ", "), suffix)
+			fmt.Fprintf(w, "  %s=%q%s: %s%s\n", printable(cluster.Tag), variant.Value, note, printable(strings.Join(shown, ", ")), suffix)
 		}
 	}
 

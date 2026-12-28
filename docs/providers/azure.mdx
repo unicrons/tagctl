@@ -240,5 +240,10 @@ rules:
 - **Tags are not inherited by Azure.** A tag on a resource group does not reach its resources;
   use `from: resource_group` (see [Inheritance](#inheritance)) or Azure Policy's
   `inherit tag from resource group`.
+- **`apply` writes only where `scan` looks.** A plan entry is refused when its ID is not a plain
+  Resource Manager ID (`?`, `#`, `%`, `\`, `//`, `.` or `..` segments), names another
+  subscription, or a resource group outside the account's `resource_groups`. Subscriptions in a
+  plan that are not GUIDs are dropped, and with `AZURE_SUBSCRIPTION_ID` set only that one is
+  used.
 - **What cannot be read makes the scan partial** (`--allow-partial` accepts it): a listing the API
   refuses, or a resource group that does not exist. What was listed is still evaluated.

@@ -2,8 +2,10 @@
 # tagctlScan, to a different service account, only where tagctl writes.
 #
 # Several update permissions (storage.buckets.update, container.clusters.update,
-# cloudsql.instances.update, ...) allow more than labels: drop the services
-# tagctl should not write to.
+# cloudsql.instances.update, ...) allow more than labels: whoever holds them
+# can make a bucket public or turn off deletion protection. Drop the services
+# tagctl should not write to, bind the role per resource or with an IAM
+# Condition where you can, and keep the plan files apply reads private.
 #
 #   gcloud iam roles create tagctlApply --project=PROJECT_ID \
 #     --file=permissions/gcp/tagctl-apply-role.yaml

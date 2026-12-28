@@ -2,6 +2,7 @@ package cli
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -36,4 +37,17 @@ func TestExecute_TerraformWithoutTaggableResourcesWritesReports(t *testing.T) {
 			t.Errorf("stdout is not a SARIF log:\n%s", run.stdout)
 		}
 	})
+}
+
+func TestExecute_TerraformFailsWithoutAPolicy(t *testing.T) {
+	dir := t.TempDir()
+	noPolicy := writeFixture(t, dir, "tagctl.yaml", "clouds:\n  aws:\n    - profile: default\n")
+	tf := writeFixture(t, dir, "plan.json", `{"format_version": "1.2", "planned_values": {"root_module": {"resources": [
+		{"address": "aws_s3_bucket.b", "mode": "managed", "type": "aws_s3_bucket", "name": "b", "values": {"bucket": "b", "tags": {}}}
+	]}}}`)
+
+	run := execute(t, "-c", noPolicy, "terraform", "--plan", tf, "--fail-under", "100")
+	if run.err == nil || !strings.Contains(run.err.Error(), "no tag policy") {
+		t.Errorf("terraform without a policy = %v, want an error naming it\n%s", run.err, run.stdout)
+	}
 }

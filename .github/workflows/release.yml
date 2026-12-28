@@ -29,6 +29,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # A v* tag can be pushed on any commit: release only what main holds.
+      - name: Check the tag is on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "::error::$GITHUB_REF_NAME points at a commit that is not on main"
+            exit 1
+          fi
+
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -38,9 +47,8 @@ jobs:
       - name: Download modules
         run: go mod download
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
+      # No QEMU: the Dockerfile only copies the prebuilt binary, so building
+      # the arm64 image runs nothing that needs emulation.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -55,7 +63,9 @@ jobs:
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
-          version: '~> v2'
+          # An exact version: the job holds the release tokens, so it must not
+          # run whatever GoReleaser publishes next. Bump it deliberately.
+          version: v2.20.7
           args: release --clean --parallelism 2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

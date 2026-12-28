@@ -94,8 +94,20 @@ Background on the choices in the policies. You do not need it to deploy.
 
 ### Scope
 
-- **Scan** stays on `"*"` because it only reads. `ce:GetCostAndUsage` is there
-  for `tagctl cost` and nothing else.
+- **Scan** stays on `"*"` because it only reads, except `apigateway:GET`. On
+  `"*"` that action reads every API Gateway resource, API key values included
+  (`GET /apikeys?includeValues=true`), so it is limited to the two listings
+  tagctl calls: `/restapis` and `/apis`. `ce:GetCostAndUsage` is there for
+  `tagctl cost` and nothing else.
+- **Reading is not harmless.** Some list calls the scan needs return more than
+  names and tags, and IAM has no narrower action for them:
+  `lambda:ListFunctions` returns each function's environment variables,
+  `glue:GetJobs` each job's default arguments, and
+  `cloudformation:DescribeStacks` each stack's outputs. Secrets kept there are
+  readable by whoever holds the scan role. Grant it like any role that can read
+  configuration, keep secrets in Secrets Manager or SSM Parameter Store, and
+  prefer short sessions (`MaxSessionDuration`) and an `ExternalId` for a role
+  assumed from another account.
 - **Apply** limits every write action to the ARN patterns of the resource types
   tagctl tags, taken from the
   [Service Authorization Reference](https://docs.aws.amazon.com/service-authorization/latest/reference/reference_policies_actions-resources-contextkeys.html).
@@ -153,6 +165,24 @@ service, and the removals have not been run against a live account for every
 service.
 
 ### Protected tag keys
+
+Tags are an access control in accounts that use tag-based policies (ABAC):
+whoever holds the apply role can then retag a secret, a key or an IAM role to
+gain access to it. The CloudFormation template takes `ProtectedTagKeys` for
+that. With `tagctl-apply-policy.json` attached by hand, add the same deny
+yourself, listing the keys your ABAC policies check:
+
+```json
+{
+  "Sid": "DenyProtectedTagKeys",
+  "Effect": "Deny",
+  "Action": "*",
+  "Resource": "*",
+  "Condition": {
+    "ForAnyValue:StringLike": { "aws:TagKeys": ["access-team", "?ccess-?eam"] }
+  }
+}
+```
 
 `ProtectedTagKeys` denies any request whose `aws:TagKeys` match one of the
 listed keys (`ForAnyValue:StringLike`). Use it for the keys your ABAC policies

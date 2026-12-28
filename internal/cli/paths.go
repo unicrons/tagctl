@@ -110,8 +110,8 @@ func FindLatestPlanInDir(dir string) (string, error) {
 			continue
 		}
 
-		info, err := entry.Info()
-		if err != nil {
+		info, ok := pickable(entry)
+		if !ok {
 			continue
 		}
 

@@ -3,6 +3,7 @@ package k8s
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/provider"
+	"github.com/unicrons/tagctl/internal/types"
 )
 
 const (
@@ -43,7 +45,7 @@ func applyFixture(t *testing.T) (*Provider, *fake.Clientset) {
 		&batchv1.CronJob{ObjectMeta: labelled(applyNamespace)},
 	)
 	metadataClient := fakeMetadata(t, secretMetadata(applyNamespace, applyName, map[string]string{"app": "api"}))
-	return NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster"}), clientset
+	return NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster", ResourceTypes: config.KubernetesResourceTypes}), clientset
 }
 
 func typedLabels(t *testing.T, clientset *fake.Clientset, resourceType string) map[string]string {
@@ -325,5 +327,47 @@ func TestPatchLabels_WrapAPIErrorsWithOperationAndResourceID(t *testing.T) {
 				t.Errorf("err = %v, want it to wrap the API error", err)
 			}
 		})
+	}
+}
+
+func TestApplyTags_RefusesWritesOutsideTheScannedScope(t *testing.T) {
+	ctx := context.Background()
+	clientset := fake.NewSimpleClientset(&corev1.Namespace{ObjectMeta: labelled("")})
+	p := NewWithClients(clientset, fakeMetadata(t), config.KubernetesCluster{Name: "prod", Namespaces: []string{applyNamespace}})
+
+	for _, tc := range []struct {
+		id   string
+		tags map[string]string
+		want string
+	}{
+		{"k8s_namespace/kube-system", map[string]string{"owner": "x"}, `namespace "kube-system" is not scanned`},
+		{"k8s_pod/kube-system/etcd", map[string]string{"owner": "x"}, `namespace "kube-system" is not scanned`},
+		{"k8s_secret/" + applyNamespace + "/db", map[string]string{"owner": "x"}, `resource type "k8s_secret" is not scanned`},
+		{"k8s_namespace/" + applyNamespace, map[string]string{"pod-security.kubernetes.io/enforce": "privileged"}, "reserves"},
+		{"k8s_namespace/" + applyNamespace, map[string]string{"kubernetes.io/metadata.name": "x"}, "reserves"},
+	} {
+		if err := p.ApplyTags(ctx, tc.id, tc.tags); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("ApplyTags(%s, %v) = %v, want %q", tc.id, tc.tags, err, tc.want)
+		}
+	}
+	if err := p.RemoveTags(ctx, types.Resource{ID: "k8s_namespace/kube-system"}, []string{"owner"}); err == nil || !strings.Contains(err.Error(), "not scanned") {
+		t.Errorf("RemoveTags(kube-system) = %v", err)
+	}
+	for _, a := range clientset.Actions() {
+		if a.GetVerb() == "patch" {
+			t.Errorf("a refused write was sent: %v", a)
+		}
+	}
+}
+
+func TestReservedKey(t *testing.T) {
+	for key, want := range map[string]bool{
+		"owner": false, "app.kubernetes.io/name": false, "example.com/team": false,
+		"kubernetes.io/metadata.name": true, "pod-security.kubernetes.io/enforce": true,
+		"node-role.kubernetes.io/control-plane": true, "k8s.io/x": true, "KUBERNETES.IO/x": true,
+	} {
+		if got := reservedKey(key); got != want {
+			t.Errorf("reservedKey(%q) = %v, want %v", key, got, want)
+		}
 	}
 }

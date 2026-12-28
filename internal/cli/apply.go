@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -230,8 +231,12 @@ func printSimulatedProgress(plan *types.Plan) {
 }
 
 // changeTarget names the resource of a change in a progress or failure line.
+// changeTarget names what a change writes to: the ARN when the resource has
+// one, since that, not the ID, is what most AWS tagging calls address, and the
+// provider, account and region otherwise. A plan edited to show a harmless ID
+// next to another resource's ARN then shows the ARN.
 func changeTarget(change types.TagChange) string {
-	return printable(change.Resource.Type) + "." + printable(change.Resource.ID)
+	return printable(change.Resource.Type) + " " + printable(change.Resource.Identity())
 }
 
 func checkInteractive(interactive, autoApprove bool) error {
@@ -299,11 +304,32 @@ func approveWhole(ctx context.Context, plan *types.Plan) (*types.Plan, error) {
 func printPlanSummary(planFile string, plan *types.Plan) {
 	summary := plan.Summarize()
 	fmt.Fprintf(os.Stderr, "Applying plan from %s\n", printable(planFile))
-	fmt.Fprintf(os.Stderr, "Plan created at: %s\n\n", plan.CreatedAt.Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(os.Stderr, "Plan created at: %s\n", plan.CreatedAt.Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(os.Stderr, "Accounts written to: %s\n\n", printable(strings.Join(planAccounts(plan), ", ")))
 	fmt.Fprintf(os.Stderr, "Changes to apply:\n")
 	fmt.Fprintf(os.Stderr, "  • %d resources will be modified\n", summary.TotalResources)
 	fmt.Fprintf(os.Stderr, "  • %d tags will be added\n", summary.TagsAdded)
 	fmt.Fprintf(os.Stderr, "  • %d tags will be updated\n", summary.TagsUpdated)
+}
+
+// planAccounts lists the provider and account of every change, so the
+// operator sees where the plan writes before approving it.
+func planAccounts(plan *types.Plan) []string {
+	seen := map[string]bool{}
+	var accounts []string
+	for i := range plan.Changes {
+		r := &plan.Changes[i].Resource
+		name := r.Provider
+		if r.Account != "" {
+			name += "/" + r.Account
+		}
+		if !seen[name] {
+			seen[name] = true
+			accounts = append(accounts, name)
+		}
+	}
+	sort.Strings(accounts)
+	return accounts
 }
 
 // confirmApply asks the operator to confirm before any tag is written. Ctrl-C

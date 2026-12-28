@@ -160,8 +160,8 @@ func findRecentScans(dir string, limit int) ([]string, error) {
 		if entry.IsDir() || !isScanFileName(entry.Name()) {
 			continue
 		}
-		info, infoErr := entry.Info()
-		if infoErr != nil {
+		info, ok := pickable(entry)
+		if !ok {
 			continue
 		}
 		files = append(files, scanFile{name: entry.Name(), modTime: info.ModTime().UnixNano()})

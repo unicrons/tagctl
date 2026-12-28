@@ -42,7 +42,7 @@ func TestRemoveTags_PatchesSecretThroughMetadataClient(t *testing.T) {
 	ctx := context.Background()
 	clientset := fake.NewSimpleClientset()
 	metadataClient := fakeMetadata(t, secretMetadata("payments", "api-token", map[string]string{"Env": "prod", "owner": "platform"}))
-	p := NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster"})
+	p := NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster", ResourceTypes: config.KubernetesResourceTypes})
 
 	if err := p.RemoveTags(ctx, types.Resource{ID: "k8s_secret/payments/api-token"}, []string{"Env"}); err != nil {
 		t.Fatalf("RemoveTags() error = %v", err)
