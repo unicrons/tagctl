@@ -5,10 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
 	"sync"
 
 	"github.com/unicrons/tagctl/internal/config"
+	"github.com/unicrons/tagctl/internal/equivalence"
 	"github.com/unicrons/tagctl/internal/log"
 	"github.com/unicrons/tagctl/internal/provider"
 	"github.com/unicrons/tagctl/internal/types"
@@ -41,7 +41,7 @@ func NewScanner(providers []provider.Provider, policy config.PolicyConfig, ignor
 	}, nil
 }
 
-// OnlyTypes restricts the scan to resource types matching any of the path.Match patterns.
+// OnlyTypes restricts the scan to resource types matching any of the patterns (path.Match globs or class: patterns).
 func (s *RealScanner) OnlyTypes(patterns []string) error {
 	if err := ValidateTypePatterns(patterns); err != nil {
 		return err
@@ -50,14 +50,15 @@ func (s *RealScanner) OnlyTypes(patterns []string) error {
 	return nil
 }
 
-// ValidateTypePatterns rejects resource type patterns that are empty or that path.Match cannot parse.
+// ValidateTypePatterns rejects resource type patterns that are empty, that
+// path.Match cannot parse, or that name no resource class.
 func ValidateTypePatterns(patterns []string) error {
 	for _, pattern := range patterns {
 		if pattern == "" {
 			return errors.New("empty resource type pattern")
 		}
-		if _, err := path.Match(pattern, ""); err != nil {
-			return fmt.Errorf("invalid resource type pattern %q: %w", pattern, err)
+		if err := equivalence.ValidatePattern(pattern); err != nil {
+			return fmt.Errorf("invalid resource type pattern: %w", err)
 		}
 	}
 	return nil
@@ -197,11 +198,11 @@ func (s *RealScanner) shouldIgnore(r types.Resource) bool {
 	return false
 }
 
-// matchGlob matches a resource type against a path.Match pattern. Patterns
+// matchGlob matches a resource type against a resource pattern: a
+// path.Match glob, or class: and a glob over resource class names. Patterns
 // are validated when the config loads, so a malformed one matches nothing.
 func matchGlob(pattern, value string) bool {
-	matched, err := path.Match(pattern, value)
-	return err == nil && matched
+	return equivalence.MatchPattern(pattern, value)
 }
 
 // matchesAnyGlob reports whether value matches at least one pattern.

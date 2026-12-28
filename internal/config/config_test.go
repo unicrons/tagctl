@@ -435,6 +435,11 @@ func TestValidate_PolicyRulesAndIgnore(t *testing.T) {
 		{"condition with empty value", Config{Rules: awsDefault(map[string]string{"owner": "a"}, map[string]string{"tag:owner": ""})}, `got ""`},
 		{"ignore with middle wildcard", Config{Ignore: IgnoreConfig{Resources: []string{"aws_*_group"}}}, ""},
 		{"ignore with malformed glob", Config{Ignore: IgnoreConfig{Resources: []string{"*", "aws_[iam"}}}, `ignore.resources[1]: invalid glob "aws_[iam"`},
+		{"ignore with a class", Config{Ignore: IgnoreConfig{Resources: []string{"class:metric_alert", "class:*_database"}}}, ""},
+		{"ignore with an unknown class", Config{Ignore: IgnoreConfig{Resources: []string{"class:metrc_alert"}}}, `ignore.resources[0]: unknown resource class "metrc_alert" (did you mean metric_alert?)`},
+		{"default with a class", Config{Rules: RulesConfig{Defaults: []DefaultRule{{Resource: "class:object_storage", Set: map[string]string{"owner": "a"}}}}}, ""},
+		{"inherit with an unknown class", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "class:disks", Tags: []string{"owner"}}}}}, `rules.inherit[0]: resource: unknown resource class "disks"`},
+		{"rename with an empty class", Config{Rules: RulesConfig{Rename: []RenameRule{{Resource: "class:", From: "Env", To: "environment"}}}}, `rules.rename[0]: resource: "class:" names no resource class`},
 	}
 
 	for _, tc := range cases {

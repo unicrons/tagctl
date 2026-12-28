@@ -95,6 +95,7 @@ func TestRealPlanner_TryDefault(t *testing.T) {
 	planner, err := NewPlanner(config.RulesConfig{Defaults: []config.DefaultRule{
 		{Resource: "aws_*_bucket", When: map[string]string{"tag:Environment": "prod"}, Set: map[string]string{"CostCenter": "CC-PROD"}},
 		{Resource: "aws_*", When: map[string]string{"tag:Owner": "absent"}, Set: map[string]string{"CostCenter": "CC-1"}},
+		{Resource: "class:relational_database", Set: map[string]string{"CostCenter": "CC-DATA"}},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -110,6 +111,9 @@ func TestRealPlanner_TryDefault(t *testing.T) {
 		{"condition key is case sensitive", missing("CostCenter", types.Resource{Type: "aws_instance", Tags: map[string]string{"owner": "a@example.com"}}), "CC-1"},
 		{"absent condition fails when the tag is set", missing("CostCenter", types.Resource{Type: "aws_instance", Tags: map[string]string{"Owner": "a@example.com"}}), ""},
 		{"resource glob does not match", missing("CostCenter", types.Resource{Type: "k8s_pod"}), ""},
+		{"a class matches on another cloud", missing("CostCenter", types.Resource{Type: "google_sql_database_instance"}), "CC-DATA"},
+		{"a class matches on Azure", missing("CostCenter", types.Resource{Type: "azurerm_postgresql_flexible_server"}), "CC-DATA"},
+		{"a type outside the class", missing("CostCenter", types.Resource{Type: "google_storage_bucket"}), ""},
 		{"no rule sets the tag", missing("costcenter", types.Resource{Type: "aws_instance"}), ""},
 	}
 	for _, tc := range cases {

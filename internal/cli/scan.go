@@ -58,6 +58,9 @@ Examples:
   # Only evaluate some resource types (path.Match globs, quoted for the shell)
   tagctl scan --resource-type 'aws_s3_*' --resource-type aws_instance
 
+  # Only evaluate one kind of resource on every cloud (tagctl classes lists them)
+  tagctl scan --resource-type class:object_storage
+
   # Scan with specific config file
   tagctl scan --config production.yaml
 
@@ -137,7 +140,7 @@ func addScanFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("verbose", false, "show detailed violation information")
 	cmd.Flags().Bool("mock", false, "use mock data for demonstration")
 	cmd.Flags().Bool("allow-partial", false, "succeed with a warning when discovery failed for part of the estate")
-	cmd.Flags().StringArray(flagResourceType, nil, "only evaluate and report resource types matching this glob, e.g. 'aws_s3_*' (repeatable; default: every type)")
+	cmd.Flags().StringArray(flagResourceType, nil, "only evaluate and report resource types matching this glob or class, e.g. 'aws_s3_*' or class:object_storage (repeatable; default: every type)")
 	addOutputDirFlag(cmd, "directory to write the JSON, CSV and HTML reports to")
 	cmd.Flags().Bool(flagNoFiles, false, "write no JSON, CSV or HTML report files")
 	cmd.MarkFlagsMutuallyExclusive(flagOutputDir, flagNoFiles)

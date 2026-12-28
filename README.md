@@ -219,6 +219,7 @@ Run 'tagctl apply' to execute this plan.
 | `tagctl terraform` | Check a Terraform plan or state before apply |
 | `tagctl cost` | Spend your tags fail to account for (AWS Cost Explorer; `cost gcp` reads the Cloud Billing export, `cost azure` Azure Cost Management) |
 | `tagctl evaluate` | Evaluate resources from external JSON (Prowler integration) |
+| `tagctl classes` | Resource classes (`class:object_storage`) that match one kind of resource on AWS, GCP and Azure |
 
 Each command feeds the next through `output/` (`--output-dir` names another
 directory); `--scan` and `--plan` pick a specific file instead of the latest. Flags, exit codes and CI gates are in the

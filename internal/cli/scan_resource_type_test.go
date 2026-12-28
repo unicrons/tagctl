@@ -76,7 +76,7 @@ func TestScan_ResourceTypeRejectsBadGlobsBeforeScanning(t *testing.T) {
 	dir := t.TempDir()
 	policy := writeFixture(t, dir, "tagctl.yaml", awsPolicy)
 
-	for _, glob := range []string{"aws_[", ""} {
+	for _, glob := range []string{"aws_[", "", "class:objet_storage"} {
 		t.Run(glob, func(t *testing.T) {
 			original := scanProviders
 			scanProviders = func(context.Context, *config.Config, []string) ([]provider.Provider, error) {

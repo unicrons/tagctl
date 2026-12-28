@@ -228,6 +228,19 @@ or `azure.NamedTypes()`, and that `docs/providers/equivalence.mdx` matches
 `go test ./internal/equivalence -update`. A new AWS, GCP or Azure type usually
 needs an entry update here.
 
+Resource classes (`classes.go`) build on it: `classDefs` lists each class with
+its AWS types, and a class holds the AWS types and their
+tagged counterparts, except services built with `gx` (`Outside`, a related
+service whose type holds other kinds of resource too, such as the bucket of an
+archive tier). `MatchPattern`/`ValidatePattern` take `class:<glob>` next to
+plain type globs; `engine.matchGlob`, `engine.ValidateTypePatterns` and
+`config.validateGlob` go through them, so rules, `ignore.resources` and
+`scan --resource-type` all accept classes. `tagctl classes` (`internal/cli/classes.go`)
+lists them. `TestClasses_EveryTaggedCounterpartHasAClass` fails when an entry
+with a same-kind tagged counterpart has no class. The tests that read the
+provider types live in the external package `equivalence_test`: config imports
+equivalence, so the package itself cannot import the providers.
+
 ## Azure Provider
 
 `internal/provider/azure` uses `armresources` (Azure SDK for Go) with

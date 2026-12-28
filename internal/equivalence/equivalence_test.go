@@ -1,4 +1,4 @@
-package equivalence
+package equivalence_test
 
 import (
 	"flag"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/unicrons/tagctl/internal/equivalence"
 	"github.com/unicrons/tagctl/internal/provider/azure"
 	"github.com/unicrons/tagctl/internal/provider/gcp"
 )
@@ -42,9 +43,9 @@ func TestEntries_EveryAWSTypeOnce(t *testing.T) {
 		t.Fatalf("read %d AWS types from %s; the table format changed", len(documented), awsDoc)
 	}
 	seen := map[string]int{}
-	for _, e := range Entries {
+	for _, e := range equivalence.Entries {
 		seen[e.AWS]++
-		if !slices.Contains(Categories, e.Category) {
+		if !slices.Contains(equivalence.Categories, e.Category) {
 			t.Errorf("%s: unknown category %q", e.AWS, e.Category)
 		}
 	}
@@ -62,11 +63,11 @@ func TestEntries_EveryAWSTypeOnce(t *testing.T) {
 
 func TestEntries_TypesAreScanned(t *testing.T) {
 	gcpTypes, azureTypes := gcp.ResourceTypes(), azure.NamedTypes()
-	for _, e := range Entries {
+	for _, e := range equivalence.Entries {
 		if len(e.GCP) == 0 || len(e.Azure) == 0 {
 			t.Errorf("%s needs a GCP and an Azure counterpart, or one saying why there is none", e.AWS)
 		}
-		check := func(cloud string, services []Service, known []string) {
+		check := func(cloud string, services []equivalence.Service, known []string) {
 			for _, s := range services {
 				switch {
 				case s.Name == "":
@@ -94,7 +95,7 @@ func TestMarkdown_DocInSync(t *testing.T) {
 	if !ok || !ok2 {
 		t.Fatalf("%s has no generated section between %q and %q", equivalenceDoc, beginMarker, endMarker)
 	}
-	want := before + beginMarker + Markdown() + endMarker + after
+	want := before + beginMarker + equivalence.Markdown() + endMarker + after
 	if want == doc {
 		return
 	}

@@ -460,6 +460,17 @@ any run of characters, `?` a single character and `[...]` a character class,
 anywhere in the pattern (`aws_iam_*`, `*_group`, `aws_*_group`). A malformed
 pattern such as `aws_[` is rejected when the config loads.
 
+A `class:` pattern skips a kind of resource on every cloud:
+`class:metric_alert` matches CloudWatch alarms, Cloud Monitoring alert policies
+and Azure Monitor metric alerts. See [Resource classes](/rules#resource-classes).
+
+```yaml
+ignore:
+  resources:
+    - "class:metric_alert"
+    - "class:log_store"
+```
+
 ### By Tag Value
 
 ```yaml
