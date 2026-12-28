@@ -43,12 +43,11 @@ func (r restLabels) url(kind assetKind, name string) (string, error) {
 		path = strings.Replace(path, "/zones/", "/locations/", 1)
 	}
 	base := kind.Base
-	if kind.Regional {
-		location := locationOf(path)
-		if location == "" || location == "global" {
-			return "", fmt.Errorf("invalid id %q: %s needs a regional location", name, kind.Type)
-		}
-		base = strings.Replace(base, "https://", "https://"+location+"-", 1)
+	if location := locationOf(path); kind.RegionalBase != "" && location != "" && location != "global" {
+		base = strings.ReplaceAll(kind.RegionalBase, "{location}", location)
+	}
+	if base == "" {
+		return "", fmt.Errorf("invalid id %q: %s needs a regional location", name, kind.Type)
 	}
 	return r.rewrite(base + path), nil
 }
@@ -116,6 +115,11 @@ func (r restLabels) Update(ctx context.Context, kind assetKind, name string, set
 		_, err = r.call(ctx, http.MethodPatch, url+"?updateMask="+mask, nest(kind.Labels, merged), "")
 	case writePatch:
 		_, err = r.call(ctx, http.MethodPatch, url, nest(kind.Labels, merged), "")
+	case writeReplace:
+		// The patch replaces the resource: send it whole, as read, with the
+		// new labels. Its etag makes the write fail if it changed meanwhile.
+		setLabelsAt(current, kind.Labels, merged)
+		_, err = r.call(ctx, http.MethodPatch, url, current, "")
 	case writeWrapped:
 		_, err = r.call(ctx, http.MethodPatch, url, map[string]any{kind.Wrapper: map[string]any{labelsField: merged}, kind.Mask: labelsField}, "")
 	case writeMerge:
@@ -220,6 +224,21 @@ func labelsAt(resource map[string]any, path string) map[string]string {
 		}
 	}
 	return labels
+}
+
+// setLabelsAt replaces the map at a dotted path, creating the maps on the way.
+func setLabelsAt(resource map[string]any, path string, labels map[string]string) {
+	keys := strings.Split(path, ".")
+	node := resource
+	for _, key := range keys[:len(keys)-1] {
+		next, ok := node[key].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			node[key] = next
+		}
+		node = next
+	}
+	node[keys[len(keys)-1]] = labels
 }
 
 // nest wraps a value under a dotted path: nest("a.b", v) is {"a": {"b": v}}.

@@ -181,8 +181,10 @@ scan partial; a 400 (a type the search does not offer) makes `restAssets`
 search type by type and leave the refused types out. Each catalog entry also says how its labels are written
 (`writeStyle`: compute setLabels, bucket, `updateMask=labels`, wrapped
 Pub/Sub/Spanner patch, BigQuery/Cloud SQL merge patch with nulls, GKE
-setResourceLabels, Cloud DNS mask-less patch; `Labels`/`Mask` cover
-`userLabels`, `Regional` puts the location before the host for Vertex AI) and its get/update permissions, from which
+setResourceLabels, Cloud DNS mask-less patch, Cloud Run jobs `writeReplace`:
+the whole resource as read, with its etag, sent back; `Labels`/`Mask` cover
+`userLabels`, `RegionalBase` is the `{location}` host used outside global,
+for Vertex AI, Model Armor and regional secrets and parameters) and its get/update permissions, from which
 `applyPermissions` and the access impact are derived. Types other than
 instances, disks and buckets are written by `restLabels` (`writer.go`, raw REST
 with the token source's HTTP client; tests point `endpoint` at an `httptest`
