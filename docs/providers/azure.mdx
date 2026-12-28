@@ -199,6 +199,21 @@ is safe to give the identity that applies.
   merge would keep the old spelling. `apply` sends the whole tag set with a `Replace` patch instead,
   built from what it just read.
 
+## Inheritance
+
+The scan records two parents for [`rules.inherit`](/rules#inheritance-rules), from what Resource
+Manager already returns: the resource group of every resource (`from: resource_group`) and the VM
+a managed disk is attached to (`attached_instance`, from the disk's `managedBy`). Azure does not
+copy a resource group's tags to its resources; this rule does, through `plan` and `apply`.
+
+```yaml
+rules:
+  inherit:
+    - resource: "azure*"
+      from: resource_group
+      tags: [cost-center, owner]
+```
+
 ## Limits
 
 - **Tag names are compared ignoring case, values are not.** A resource tagged `Owner` holds the
@@ -210,7 +225,8 @@ is safe to give the identity that applies.
 - **Not every type takes tags.** Resource Manager lists some types whose tags cannot be written
   (classic resources, some child resources); `apply` reports the API's error for those and goes
   on with the others.
-- **Tags are not inherited.** A tag on a resource group does not reach its resources; Azure
-  Policy's `inherit tag from resource group` does that on Azure's side.
+- **Tags are not inherited by Azure.** A tag on a resource group does not reach its resources;
+  use `from: resource_group` (see [Inheritance](#inheritance)) or Azure Policy's
+  `inherit tag from resource group`.
 - **What cannot be read makes the scan partial** (`--allow-partial` accepts it): a listing the API
   refuses, or a resource group that does not exist. What was listed is still evaluated.
