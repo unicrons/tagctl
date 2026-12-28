@@ -28,14 +28,14 @@ service only partly covers the AWS one, the note says how.
 {/* BEGIN GENERATED: go test ./internal/equivalence -update */}
 | Category | AWS types | GCP tagged | Azure tagged |
 |---|---|---|---|
-| [Compute and containers](#compute-and-containers) | 19 | 10 | 18 |
-| [Networking and edge](#networking-and-edge) | 21 | 13 | 18 |
+| [Compute and containers](#compute-and-containers) | 19 | 13 | 18 |
+| [Networking and edge](#networking-and-edge) | 21 | 14 | 18 |
 | [Storage and databases](#storage-and-databases) | 20 | 13 | 19 |
-| [Data and analytics](#data-and-analytics) | 10 | 9 | 10 |
+| [Data and analytics](#data-and-analytics) | 10 | 10 | 10 |
 | [Messaging and application integration](#messaging-and-application-integration) | 9 | 5 | 9 |
-| [Operations and security](#operations-and-security) | 22 | 8 | 12 |
+| [Operations and security](#operations-and-security) | 22 | 10 | 12 |
 | [Developer tools](#developer-tools) | 5 | 2 | 1 |
-| **Total** | **106** | **60** | **87** |
+| **Total** | **106** | **67** | **87** |
 
 ## Compute and containers
 
@@ -53,12 +53,12 @@ service only partly covers the AWS one, the note says how.
 | EKS Cluster<br/>`aws_eks_cluster` | ✓ GKE cluster `google_container_cluster` | ✓ AKS cluster `azurerm_kubernetes_cluster` |
 | ECR Repository<br/>`aws_ecr_repository` | ✓ Artifact Registry repository `google_artifact_registry_repository` | ✓ Container Registry `azurerm_container_registry` |
 | Elastic Beanstalk Environment<br/>`aws_elastic_beanstalk_environment` | ✓ Cloud Run service `google_cloud_run_v2_service` (App Engine applications hold no labels; Cloud Run is the usual managed-runtime target) | ✓ App Service app `azurerm_app_service`<br/>✓ App Service plan `azurerm_service_plan` |
-| Batch Compute Environment<br/>`aws_batch_compute_environment` | ✗ Batch: Batch jobs take labels when they are submitted and cannot be relabelled; there is no environment resource | ✓ Batch account `azurerm_batch_account` |
-| Batch Job Queue<br/>`aws_batch_job_queue` | ✗ Batch: Batch has no queue resource | ✓ Batch account `azurerm_batch_account` (pools and jobs are children of the account and hold no tags) |
+| Batch Compute Environment<br/>`aws_batch_compute_environment` | ✓ Cloud Run jobs `google_cloud_run_v2_job` (batch tasks on managed compute; there is no environment resource)<br/>✗ Batch: Batch jobs take labels when they are submitted and cannot be relabelled | ✓ Batch account `azurerm_batch_account` |
+| Batch Job Queue<br/>`aws_batch_job_queue` | ✓ Cloud Run jobs `google_cloud_run_v2_job` (each job queues its own executions; there is no queue resource) | ✓ Batch account `azurerm_batch_account` (pools and jobs are children of the account and hold no tags) |
 | Lightsail Instance<br/>`aws_lightsail_instance` | ✓ Compute Engine instance `google_compute_instance` (no simplified VPS offering; a small instance is the counterpart) | ✓ Virtual Machine `azurerm_virtual_machine` (no simplified VPS offering; a B-series VM is the counterpart) |
 | AppStream Fleet<br/>`aws_appstream_fleet` | ✗ No app-streaming service: no managed equivalent | ✓ Azure Virtual Desktop host pool `azurerm_virtual_desktop_host_pool` |
 | AppStream Stack<br/>`aws_appstream_stack` | ✗ No app-streaming service: no managed equivalent | ✓ Azure Virtual Desktop application group `azurerm_virtual_desktop_application_group` |
-| WorkSpaces WorkSpace<br/>`aws_workspaces_workspace` | ✗ Cloud Workstations: for developers only; not scanned by tagctl | ✓ Azure Virtual Desktop host pool (personal) `azurerm_virtual_desktop_host_pool`<br/>✓ Azure Virtual Desktop workspace `azurerm_virtual_desktop_workspace` |
+| WorkSpaces WorkSpace<br/>`aws_workspaces_workspace` | ✓ Cloud Workstations workstation `google_workstations_workstation` (managed development environments)<br/>✓ Cloud Workstations configuration `google_workstations_workstation_config`<br/>✓ Cloud Workstations cluster `google_workstations_workstation_cluster` | ✓ Azure Virtual Desktop host pool (personal) `azurerm_virtual_desktop_host_pool`<br/>✓ Azure Virtual Desktop workspace `azurerm_virtual_desktop_workspace` |
 | Amplify App<br/>`aws_amplify_app` | ✗ Firebase Hosting / App Hosting: Firebase sites hold no labels | ✓ Static Web App `azurerm_static_web_app` |
 
 ## Networking and edge
@@ -80,7 +80,7 @@ service only partly covers the AWS one, the note says how.
 | Route 53 Hosted Zone<br/>`aws_route53_zone` | ✓ Cloud DNS managed zone `google_dns_managed_zone` | ✓ DNS zone `azurerm_dns_zone`<br/>✓ Private DNS zone `azurerm_private_dns_zone` |
 | CloudFront Distribution<br/>`aws_cloudfront_distribution` | ✗ Cloud CDN: enabled on a backend service or bucket, which hold no labels | ✓ Front Door / Azure CDN profile `azurerm_cdn_frontdoor_profile` |
 | Direct Connect Connection<br/>`aws_dx_connection` | ✓ Cloud Interconnect `google_compute_interconnect`<br/>✓ Interconnect attachment (VLAN) `google_compute_interconnect_attachment` | ✓ ExpressRoute circuit `azurerm_express_route_circuit` |
-| Network Firewall<br/>`aws_networkfirewall_firewall` | ✗ Cloud NGFW firewall endpoint: an organization-level resource; not scanned by tagctl | ✓ Azure Firewall `azurerm_firewall`<br/>✓ Firewall policy `azurerm_firewall_policy` |
+| Network Firewall<br/>`aws_networkfirewall_firewall` | ✓ Cloud NGFW firewall endpoint `google_network_security_firewall_endpoint`<br/>✓ Cloud NGFW endpoint association `google_network_security_firewall_endpoint_association` | ✓ Azure Firewall `azurerm_firewall`<br/>✓ Firewall policy `azurerm_firewall_policy` |
 | Global Accelerator<br/>`aws_globalaccelerator_accelerator` | ✓ Global external load balancer `google_compute_global_forwarding_rule` (anycast IPs on the Premium tier) | ✓ Traffic Manager profile `azurerm_traffic_manager_profile`<br/>✓ Front Door profile `azurerm_cdn_frontdoor_profile` |
 | WAF Classic Web ACL (regional)<br/>`aws_wafregional_web_acl` | ✓ Cloud Armor security policy `google_compute_security_policy` | ✓ Application Gateway WAF policy `azurerm_web_application_firewall_policy` |
 | WAF Classic Web ACL (global)<br/>`aws_waf_web_acl` | ✓ Cloud Armor security policy `google_compute_security_policy` | ✓ Front Door WAF policy `azurerm_cdn_frontdoor_firewall_policy` |
@@ -125,7 +125,7 @@ service only partly covers the AWS one, the note says how.
 | Athena Workgroup<br/>`aws_athena_workgroup` | ✓ BigQuery `google_bigquery_dataset` (on-demand queries; reservations hold no labels) | ✓ Synapse serverless SQL `azurerm_synapse_workspace` (a pool of the Synapse workspace) |
 | EMR Cluster (active)<br/>`aws_emr_cluster` | ✓ Dataproc cluster `google_dataproc_cluster` | ✓ HDInsight cluster `azurerm_hdinsight_hadoop_cluster`<br/>✓ Azure Databricks workspace `azurerm_databricks_workspace` |
 | Data Pipeline<br/>`aws_datapipeline_pipeline` | ✓ Cloud Composer environment `google_composer_environment` | ✓ Data Factory `azurerm_data_factory` |
-| Bedrock Guardrail<br/>`aws_bedrock_guardrail` | ✗ Model Armor template: not scanned by tagctl | ✓ Azure AI Content Safety `azurerm_cognitive_account` (a Cognitive Services account of kind ContentSafety) |
+| Bedrock Guardrail<br/>`aws_bedrock_guardrail` | ✓ Model Armor template `google_model_armor_template` | ✓ Azure AI Content Safety `azurerm_cognitive_account` (a Cognitive Services account of kind ContentSafety) |
 
 ## Messaging and application integration
 
@@ -148,7 +148,7 @@ service only partly covers the AWS one, the note says how.
 | CloudWatch Log Group<br/>`aws_cloudwatch_log_group` | ✗ Cloud Logging bucket: holds no labels | ✓ Log Analytics workspace `azurerm_log_analytics_workspace` |
 | CloudWatch Metric Alarm<br/>`aws_cloudwatch_metric_alarm` | ✓ Cloud Monitoring alert policy `google_monitoring_alert_policy` | ✓ Azure Monitor metric alert `azurerm_monitor_metric_alert` |
 | CloudWatch Composite Alarm<br/>`aws_cloudwatch_composite_alarm` | ✓ Cloud Monitoring alert policy `google_monitoring_alert_policy` (several conditions combined in one policy) | ✓ Log search alert rule `azurerm_monitor_scheduled_query_rules_alert_v2` (conditions combined in one query)<br/>✓ Action group `azurerm_monitor_action_group` |
-| CloudFormation Stack<br/>`aws_cloudformation_stack` | ✗ Infrastructure Manager deployment: not scanned by tagctl | ✗ ARM deployment / deployment stack: deployments are not listed as resources |
+| CloudFormation Stack<br/>`aws_cloudformation_stack` | ✓ Infrastructure Manager deployment `google_infra_manager_deployment` | ✗ ARM deployment / deployment stack: deployments are not listed as resources |
 | CodeBuild Project<br/>`aws_codebuild_project` | ✗ Cloud Build trigger: takes string tags, not labels | ✗ Azure Pipelines: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
 | Secrets Manager Secret<br/>`aws_secretsmanager_secret` | ✓ Secret Manager secret `google_secret_manager_secret` | ✓ Key Vault `azurerm_key_vault` (secrets are children of the vault; the vault carries the tags) |
 | ACM Certificate<br/>`aws_acm_certificate` | ✓ Certificate Manager certificate `google_certificate_manager_certificate` | ✓ App Service certificate `azurerm_app_service_certificate`<br/>✓ Key Vault certificates `azurerm_key_vault` (certificates are children of the vault) |
@@ -159,10 +159,10 @@ service only partly covers the AWS one, the note says how.
 | GuardDuty Detector<br/>`aws_guardduty_detector` | ✗ Security Command Center: an organization-level service; not a resource | ✗ Microsoft Defender for Cloud: plans are subscription settings, not resources |
 | Access Analyzer<br/>`aws_accessanalyzer_analyzer` | ✗ Policy Analyzer: not a resource | ✗ Microsoft Entra access reviews: outside Azure Resource Manager |
 | ACM PCA Certificate Authority<br/>`aws_acmpca_certificate_authority` | ✓ CA Service pool `google_privateca_ca_pool`<br/>✓ CA Service certificate authority `google_privateca_certificate_authority` | ✗ No managed private CA: Key Vault issues through partner CAs |
-| Directory Service Directory<br/>`aws_directory_service_directory` | ✗ Managed Service for Microsoft AD: not scanned by tagctl | ✓ Microsoft Entra Domain Services `azurerm_active_directory_domain_service` |
+| Directory Service Directory<br/>`aws_directory_service_directory` | ✓ Managed Service for Microsoft AD domain `google_active_directory_domain` | ✓ Microsoft Entra Domain Services `azurerm_active_directory_domain_service` |
 | Firewall Manager Policy<br/>`aws_fms_policy` | ✗ Hierarchical firewall policy: holds no labels | ✓ Firewall policy (Firewall Manager) `azurerm_firewall_policy` |
 | Roles Anywhere Trust Anchor<br/>`aws_rolesanywhere_trust_anchor` | ✗ Workload Identity Federation pool: holds no labels | ✗ Workload identity federation: a setting of an identity, outside Azure Resource Manager tags |
-| SSM Parameter<br/>`aws_ssm_parameter` | ✓ Secret Manager secret `google_secret_manager_secret` (Parameter Manager is the closer match but is not scanned yet) | ✓ App Configuration store `azurerm_app_configuration` |
+| SSM Parameter<br/>`aws_ssm_parameter` | ✓ Parameter Manager parameter `google_parameter_manager_parameter`<br/>✓ Secret Manager secret `google_secret_manager_secret` (for SecureString parameters) | ✓ App Configuration store `azurerm_app_configuration` |
 | SSM Document (owned)<br/>`aws_ssm_document` | ✗ OS Config patch deployment: holds no labels | ✓ Automation runbook `azurerm_automation_runbook` |
 | Incident Manager Response Plan<br/>`aws_ssmincidents_response_plan` | ✗ No incident manager: no managed equivalent | ✗ No incident manager: no managed equivalent |
 | Well-Architected Workload<br/>`aws_wellarchitected_workload` | ✗ Architecture Framework: guidance, not a resource | ✗ Well-Architected Review / Advisor: not a resource |
@@ -172,7 +172,7 @@ service only partly covers the AWS one, the note says how.
 
 | AWS | GCP | Azure |
 |---|---|---|
-| CodeCommit Repository<br/>`aws_codecommit_repository` | ✗ Secure Source Manager: not scanned by tagctl | ✗ Azure Repos: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
+| CodeCommit Repository<br/>`aws_codecommit_repository` | ✗ Secure Source Manager: instance labels are set when it is created and cannot be changed; repositories hold no labels | ✗ Azure Repos: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
 | CodePipeline<br/>`aws_codepipeline` | ✓ Cloud Deploy delivery pipeline `google_clouddeploy_delivery_pipeline` | ✗ Azure Pipelines: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
 | CodeArtifact Domain<br/>`aws_codeartifact_domain` | ✗ Artifact Registry (no domain): repositories are not grouped in a domain | ✗ Azure Artifacts: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |
 | CodeArtifact Repository<br/>`aws_codeartifact_repository` | ✓ Artifact Registry repository `google_artifact_registry_repository` | ✗ Azure Artifacts: lives outside Azure Resource Manager (Azure DevOps), so it has no ARM tags |

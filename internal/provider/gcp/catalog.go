@@ -32,6 +32,11 @@ const (
 	// writePatch: GET, then PATCH <name> with the whole map and no mask, for
 	// APIs whose patch is partial by itself (Cloud DNS).
 	writePatch
+	// writeReplace: GET, then PATCH <name> with the whole resource as read,
+	// its labels changed, for APIs whose patch has no mask and replaces the
+	// resource (Cloud Run jobs). The etag read with it rejects a concurrent
+	// change.
+	writeReplace
 )
 
 // assetKind is one resource type tagctl scans and labels: the Cloud Asset
@@ -43,17 +48,20 @@ type assetKind struct {
 
 	Style writeStyle
 	// Base is the REST prefix the path of the full resource name is
-	// appended to, e.g. https://pubsub.googleapis.com/v1/.
+	// appended to, e.g. https://pubsub.googleapis.com/v1/. Empty when the
+	// service only has regional hosts.
 	Base string
+	// RegionalBase, when set, replaces Base for a resource in a location
+	// other than global: {location} is the location of the resource, as in
+	// https://{location}-aiplatform.googleapis.com/v1/ (Vertex AI) or
+	// https://modelarmor.{location}.rep.googleapis.com/v1/.
+	RegionalBase string
 	// Labels is the dotted path of the labels in the resource: labels,
 	// resourceLabels, settings.userLabels.
 	Labels string
 	// Wrapper and Mask name the body fields of writeWrapped. With
 	// writeMask, Mask is the updateMask when it is not the labels path.
 	Wrapper, Mask string
-	// Regional puts the location of the resource in front of the host of
-	// Base, as Vertex AI wants (europe-west1-aiplatform.googleapis.com).
-	Regional bool
 	// Get and Update are the IAM permissions that read and write the labels.
 	Get, Update string
 }
@@ -127,11 +135,20 @@ var catalog = []assetKind{
 		Get: "pubsub.subscriptions.get", Update: "pubsub.subscriptions.update"},
 	// Serverless, networking and delivery
 	masked("run.googleapis.com/Service", "google_cloud_run_v2_service", "https://run.googleapis.com/v2/", "run.services"),
+	{AssetType: "run.googleapis.com/Job", Type: "google_cloud_run_v2_job", Style: writeReplace,
+		Base: "https://run.googleapis.com/v2/", Labels: labelsField, Get: "run.jobs.get", Update: "run.jobs.update"},
 	{AssetType: "dns.googleapis.com/ManagedZone", Type: "google_dns_managed_zone", Style: writePatch,
 		Base: "https://dns.googleapis.com/dns/v1/", Labels: labelsField, Get: "dns.managedZones.get", Update: "dns.managedZones.update"},
 	masked("apigateway.googleapis.com/Gateway", "google_api_gateway_gateway", "https://apigateway.googleapis.com/v1/", "apigateway.gateways"),
 	masked("apigateway.googleapis.com/Api", "google_api_gateway_api", "https://apigateway.googleapis.com/v1/", "apigateway.apis"),
 	masked("clouddeploy.googleapis.com/DeliveryPipeline", "google_clouddeploy_delivery_pipeline", "https://clouddeploy.googleapis.com/v1/", "clouddeploy.deliveryPipelines"),
+	masked("networksecurity.googleapis.com/FirewallEndpoint", "google_network_security_firewall_endpoint", "https://networksecurity.googleapis.com/v1/", "networksecurity.firewallEndpoints"),
+	masked("networksecurity.googleapis.com/FirewallEndpointAssociation", "google_network_security_firewall_endpoint_association", "https://networksecurity.googleapis.com/v1/", "networksecurity.firewallEndpointAssociations"),
+	// Developer workstations and directories
+	masked("workstations.googleapis.com/WorkstationCluster", "google_workstations_workstation_cluster", "https://workstations.googleapis.com/v1/", "workstations.workstationClusters"),
+	masked("workstations.googleapis.com/WorkstationConfig", "google_workstations_workstation_config", "https://workstations.googleapis.com/v1/", "workstations.workstationConfigs"),
+	masked("workstations.googleapis.com/Workstation", "google_workstations_workstation", "https://workstations.googleapis.com/v1/", "workstations.workstations"),
+	masked("managedidentities.googleapis.com/Domain", "google_active_directory_domain", "https://managedidentities.googleapis.com/v1/", "managedidentities.domains"),
 	// Storage, backup and migration
 	masked("netapp.googleapis.com/StoragePool", "google_netapp_storage_pool", "https://netapp.googleapis.com/v1/", "netapp.storagePools"),
 	masked("netapp.googleapis.com/Volume", "google_netapp_volume", "https://netapp.googleapis.com/v1/", "netapp.volumes"),
@@ -140,16 +157,26 @@ var catalog = []assetKind{
 	// Streaming and machine learning
 	masked("managedkafka.googleapis.com/Cluster", "google_managed_kafka_cluster", "https://managedkafka.googleapis.com/v1/", "managedkafka.clusters"),
 	masked("datastream.googleapis.com/Stream", "google_datastream_stream", "https://datastream.googleapis.com/v1/", "datastream.streams"),
-	{AssetType: "aiplatform.googleapis.com/Endpoint", Type: "google_vertex_ai_endpoint", Style: writeMask, Regional: true,
-		Base: "https://aiplatform.googleapis.com/v1/", Labels: labelsField, Get: "aiplatform.endpoints.get", Update: "aiplatform.endpoints.update"},
+	{AssetType: "aiplatform.googleapis.com/Endpoint", Type: "google_vertex_ai_endpoint", Style: writeMask,
+		RegionalBase: "https://{location}-aiplatform.googleapis.com/v1/", Labels: labelsField,
+		Get: "aiplatform.endpoints.get", Update: "aiplatform.endpoints.update"},
+	{AssetType: "modelarmor.googleapis.com/Template", Type: "google_model_armor_template", Style: writeMask,
+		RegionalBase: "https://modelarmor.{location}.rep.googleapis.com/v1/", Labels: labelsField,
+		Get: "modelarmor.templates.get", Update: "modelarmor.templates.update"},
 	masked("notebooks.googleapis.com/Instance", "google_workbench_instance", "https://notebooks.googleapis.com/v2/", "notebooks.instances"),
 	// Operations
+	masked("config.googleapis.com/Deployment", "google_infra_manager_deployment", "https://config.googleapis.com/v1/", "config.deployments"),
 	{AssetType: "monitoring.googleapis.com/AlertPolicy", Type: "google_monitoring_alert_policy", Style: writeMask,
 		Base: "https://monitoring.googleapis.com/v3/", Labels: "userLabels", Get: "monitoring.alertPolicies.get", Update: "monitoring.alertPolicies.update"},
 	// Security
 	masked("privateca.googleapis.com/CaPool", "google_privateca_ca_pool", "https://privateca.googleapis.com/v1/", "privateca.caPools"),
 	masked("privateca.googleapis.com/CertificateAuthority", "google_privateca_certificate_authority", "https://privateca.googleapis.com/v1/", "privateca.certificateAuthorities"),
-	masked("secretmanager.googleapis.com/Secret", "google_secret_manager_secret", "https://secretmanager.googleapis.com/v1/", "secretmanager.secrets"),
+	{AssetType: "secretmanager.googleapis.com/Secret", Type: "google_secret_manager_secret", Style: writeMask,
+		Base: "https://secretmanager.googleapis.com/v1/", RegionalBase: "https://secretmanager.{location}.rep.googleapis.com/v1/",
+		Labels: labelsField, Get: "secretmanager.secrets.get", Update: "secretmanager.secrets.update"},
+	{AssetType: "parametermanager.googleapis.com/Parameter", Type: "google_parameter_manager_parameter", Style: writeMask,
+		Base: "https://parametermanager.googleapis.com/v1/", RegionalBase: "https://parametermanager.{location}.rep.googleapis.com/v1/",
+		Labels: labelsField, Get: "parametermanager.parameters.get", Update: "parametermanager.parameters.update"},
 	masked("cloudkms.googleapis.com/CryptoKey", "google_kms_crypto_key", "https://cloudkms.googleapis.com/v1/", "cloudkms.cryptoKeys"),
 	masked("certificatemanager.googleapis.com/Certificate", "google_certificate_manager_certificate", "https://certificatemanager.googleapis.com/v1/", "certificatemanager.certs"),
 	// Projects

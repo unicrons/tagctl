@@ -145,6 +145,49 @@ func TestRestLabels_Styles(t *testing.T) {
 			wantBody: `{"labels":{"owner":"web"}}`,
 		},
 		{
+			name: "cloud run jobs go back whole with their etag", tfType: "google_cloud_run_v2_job", id: "//run.googleapis.com/projects/p/locations/europe-west1/jobs/nightly",
+			getPath:    "/v2/projects/p/locations/europe-west1/jobs/nightly",
+			getBody:    `{"etag":"\"e3\"","labels":{"tmp":"1"},"name":"projects/p/locations/europe-west1/jobs/nightly","template":{"taskCount":2}}`,
+			wantMethod: "PATCH", wantPath: "/v2/projects/p/locations/europe-west1/jobs/nightly",
+			wantBody: `{"etag":"\"e3\"","labels":{"owner":"web"},"name":"projects/p/locations/europe-west1/jobs/nightly","template":{"taskCount":2}}`,
+		},
+		{
+			name: "model armor templates", tfType: "google_model_armor_template", id: "//modelarmor.googleapis.com/projects/p/locations/us/templates/strict",
+			getPath: "/v1/projects/p/locations/us/templates/strict", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/us/templates/strict", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "workstations", tfType: "google_workstations_workstation", id: "//workstations.googleapis.com/projects/p/locations/europe-west1/workstationClusters/c/workstationConfigs/dev/workstations/ana",
+			getPath: "/v1/projects/p/locations/europe-west1/workstationClusters/c/workstationConfigs/dev/workstations/ana", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/europe-west1/workstationClusters/c/workstationConfigs/dev/workstations/ana", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "managed microsoft ad domains", tfType: "google_active_directory_domain", id: "//managedidentities.googleapis.com/projects/p/locations/global/domains/corp.example.com",
+			getPath: "/v1/projects/p/locations/global/domains/corp.example.com", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/global/domains/corp.example.com", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "parameters", tfType: "google_parameter_manager_parameter", id: "//parametermanager.googleapis.com/projects/p/locations/global/parameters/flags",
+			getPath: "/v1/projects/p/locations/global/parameters/flags", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/global/parameters/flags", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "firewall endpoint associations", tfType: "google_network_security_firewall_endpoint_association", id: "//networksecurity.googleapis.com/projects/p/locations/europe-west1-b/firewallEndpointAssociations/vpc-a",
+			getPath: "/v1/projects/p/locations/europe-west1-b/firewallEndpointAssociations/vpc-a", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/europe-west1-b/firewallEndpointAssociations/vpc-a", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "infrastructure manager deployments", tfType: "google_infra_manager_deployment", id: "//config.googleapis.com/projects/p/locations/europe-west1/deployments/net",
+			getPath: "/v1/projects/p/locations/europe-west1/deployments/net", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/europe-west1/deployments/net", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
 			name: "project labels", tfType: "google_project", id: "//cloudresourcemanager.googleapis.com/projects/123456",
 			getPath: "/v3/projects/123456", getBody: `{"labels":{}}`,
 			wantMethod: "PATCH", wantPath: "/v3/projects/123456", wantQuery: "updateMask=labels",
@@ -247,8 +290,11 @@ func TestCatalog_Writable(t *testing.T) {
 		if k.Style == 0 || k.Get == "" || k.Update == "" || k.Labels == "" {
 			t.Errorf("%s has no complete write settings: %+v", k.Type, k)
 		}
-		if k.Style != writeBucket && !strings.HasPrefix(k.Base, "https://") {
-			t.Errorf("%s: base %q", k.Type, k.Base)
+		if k.Style != writeBucket && !strings.HasPrefix(k.Base, "https://") && !strings.HasPrefix(k.RegionalBase, "https://") {
+			t.Errorf("%s: base %q, regional base %q", k.Type, k.Base, k.RegionalBase)
+		}
+		if k.RegionalBase != "" && !strings.Contains(k.RegionalBase, "{location}") {
+			t.Errorf("%s: regional base %q has no {location}", k.Type, k.RegionalBase)
 		}
 		if k.Style == writeWrapped && (k.Wrapper == "" || k.Mask == "") {
 			t.Errorf("%s: wrapped without wrapper or mask", k.Type)
@@ -300,15 +346,54 @@ func TestTagResource_OtherTypes(t *testing.T) {
 
 func TestRestLabels_RegionalHost(t *testing.T) {
 	api := restLabels{}
-	got, err := api.url(kind(t, "google_vertex_ai_endpoint"), "//aiplatform.googleapis.com/projects/p/locations/europe-west4/endpoints/42")
-	if err != nil || got != "https://europe-west4-aiplatform.googleapis.com/v1/projects/p/locations/europe-west4/endpoints/42" {
-		t.Errorf("url() = %q, %v", got, err)
+	for _, tt := range []struct{ tfType, id, want string }{
+		{"google_vertex_ai_endpoint", "//aiplatform.googleapis.com/projects/p/locations/europe-west4/endpoints/42",
+			"https://europe-west4-aiplatform.googleapis.com/v1/projects/p/locations/europe-west4/endpoints/42"},
+		{"google_model_armor_template", "//modelarmor.googleapis.com/projects/p/locations/us/templates/strict",
+			"https://modelarmor.us.rep.googleapis.com/v1/projects/p/locations/us/templates/strict"},
+		{"google_secret_manager_secret", "//secretmanager.googleapis.com/projects/p/secrets/db",
+			"https://secretmanager.googleapis.com/v1/projects/p/secrets/db"},
+		{"google_secret_manager_secret", "//secretmanager.googleapis.com/projects/p/locations/europe-west1/secrets/db",
+			"https://secretmanager.europe-west1.rep.googleapis.com/v1/projects/p/locations/europe-west1/secrets/db"},
+		{"google_parameter_manager_parameter", "//parametermanager.googleapis.com/projects/p/locations/global/parameters/flags",
+			"https://parametermanager.googleapis.com/v1/projects/p/locations/global/parameters/flags"},
+		{"google_parameter_manager_parameter", "//parametermanager.googleapis.com/projects/p/locations/europe-west1/parameters/flags",
+			"https://parametermanager.europe-west1.rep.googleapis.com/v1/projects/p/locations/europe-west1/parameters/flags"},
+		{"google_redis_instance", "//redis.googleapis.com/projects/p/locations/europe-west1/instances/c",
+			"https://redis.googleapis.com/v1/projects/p/locations/europe-west1/instances/c"},
+	} {
+		if got, err := api.url(kind(t, tt.tfType), tt.id); err != nil || got != tt.want {
+			t.Errorf("url(%s) = %q, %v, want %q", tt.id, got, err, tt.want)
+		}
 	}
-	if _, err = api.url(kind(t, "google_vertex_ai_endpoint"), "//aiplatform.googleapis.com/projects/p/locations/global/endpoints/42"); err == nil {
-		t.Error("a global Vertex AI endpoint has no regional host")
+	for _, id := range []string{
+		"//aiplatform.googleapis.com/projects/p/locations/global/endpoints/42",
+		"//modelarmor.googleapis.com/projects/p/locations/global/templates/strict",
+	} {
+		k := kind(t, "google_vertex_ai_endpoint")
+		if strings.Contains(id, "modelarmor") {
+			k = kind(t, "google_model_armor_template")
+		}
+		if _, err := api.url(k, id); err == nil || !strings.Contains(err.Error(), "needs a regional location") {
+			t.Errorf("url(%s) = %v, want an error: the service has no global host", id, err)
+		}
 	}
-	got, err = api.url(kind(t, "google_redis_instance"), "//redis.googleapis.com/projects/p/locations/europe-west1/instances/c")
-	if err != nil || got != "https://redis.googleapis.com/v1/projects/p/locations/europe-west1/instances/c" {
-		t.Errorf("url() = %q, %v", got, err)
+}
+
+func TestRestLabels_ReplaceKeepsTheResource(t *testing.T) {
+	// A Cloud Run job whose labels would not change is not written, and a
+	// failed write (the etag no longer matches) is returned.
+	s := &labelServer{resources: map[string]string{"/v2/projects/p/locations/l/jobs/j": `{"etag":"e","labels":{"owner":"web"}}`}}
+	api := newLabelServer(t, s)
+	job := kind(t, "google_cloud_run_v2_job")
+	if err := api.Update(context.Background(), job, "//run.googleapis.com/projects/p/locations/l/jobs/j", map[string]string{"owner": "web"}, nil); err != nil || len(s.requests) != 0 {
+		t.Errorf("unchanged labels: %v, writes %+v", err, s.requests)
+	}
+	resource := map[string]any{"metadata": map[string]any{"name": "x"}}
+	setLabelsAt(resource, "metadata.labels", map[string]string{"a": "1"})
+	setLabelsAt(resource, "spec.labels", map[string]string{"b": "2"})
+	raw, _ := json.Marshal(resource)
+	if string(raw) != `{"metadata":{"labels":{"a":"1"},"name":"x"},"spec":{"labels":{"b":"2"}}}` {
+		t.Errorf("setLabelsAt = %s", raw)
 	}
 }
