@@ -14,7 +14,7 @@ body:
     attributes:
       label: tagctl version
       description: The `Version` and `Built` lines of `tagctl --version`. A `go install` or source build prints `dev`; add the module version or commit you built.
-      placeholder: "Version: 0.1.0, Built: 2026-01-01T00:00:00Z"
+      placeholder: "Version: 0.2.0, Built: 2026-12-28T13:14:06Z"
     validations:
       required: true
   - type: dropdown
