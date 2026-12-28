@@ -235,7 +235,10 @@ service whose type holds other kinds of resource too, such as the bucket of an
 archive tier). `MatchPattern`/`ValidatePattern` take `class:<glob>` next to
 plain type globs; `engine.matchGlob`, `engine.ValidateTypePatterns` and
 `config.validateGlob` go through them, so rules, `ignore.resources` and
-`scan --resource-type` all accept classes. `tagctl classes` (`internal/cli/classes.go`)
+`scan --resource-type` all accept classes, and so do policy tags in
+`resources` (`TagRequirement.AppliesTo`, `ForbiddenTag.AppliesTo`): the
+evaluator skips a tag on types outside its scope, and `TagStats.Resources`
+carries the patterns to the reports. `tagctl classes` (`internal/cli/classes.go`)
 lists them. `TestClasses_EveryTaggedCounterpartHasAClass` fails when an entry
 with a same-kind tagged counterpart has no class. The tests that read the
 provider types live in the external package `equivalence_test`: config imports

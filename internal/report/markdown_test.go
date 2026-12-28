@@ -278,3 +278,16 @@ func TestWriteMarkdown_ReturnsWriteErrors(t *testing.T) {
 		t.Error("WriteMarkdown() error = nil on a failing writer")
 	}
 }
+
+func TestWriteMarkdown_TagsShowTheirScope(t *testing.T) {
+	scan := scanOf(failed("b-1", "aws_s3_bucket", "111", "data", types.ReasonMissing))
+	scan.TotalResources = 1
+	scan.ByTag = map[string]*types.TagStats{
+		"data": {Tag: "data", Required: true, Missing: 1, Resources: []string{"class:object_storage", "aws_efs_*"}},
+	}
+
+	rows := tableRows(t, renderMarkdown(t, scan, MarkdownOptions{}), "Tags")
+	if len(rows) != 1 || rows[0][1] != `required on class:object\_storage, aws\_efs\_\*` {
+		t.Errorf("tag rows = %q, want the scope in the policy cell", rows)
+	}
+}

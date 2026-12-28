@@ -49,6 +49,7 @@ h2::before{content:"";width:14px;height:14px;background:var(--ind);clip-path:pol
 .matrix .c.l2{background:var(--c2)}
 .matrix .c.l3{background:var(--c3);color:#fff}
 .matrix .c.l4{background:var(--c4);color:#fff}
+.matrix .c.na{background:none;border:1px dashed var(--c0);color:var(--dim)}
 .matrix .tot{text-align:right;padding:0 8px;display:flex;align-items:center;justify-content:flex-end;color:var(--dim);font-variant-numeric:tabular-nums}
 .matrix .tot b{color:var(--fg);font-weight:500}
 .legend{display:flex;align-items:center;gap:8px;color:var(--dim);font:12px var(--mono);margin:12px 0 0}
@@ -117,7 +118,7 @@ footer code{font:12px var(--mono)}
 {{if .Tags}}
   <div class="policy">
   {{range .Tags}}
-    <div class="tag{{if eq .Pct 0.0}} zero{{end}}"><span>{{.Name}}</span>{{if and (not .Required) (eq .Total 0)}}<b>not used</b><small>no resource carries it · optional</small>{{else}}<b>{{printf "%.1f" .Pct}}%</b><small>{{.Compliant}} of {{.Total}} tagged{{if not .Required}} · optional{{end}}</small>{{end}}</div>
+    <div class="tag{{if eq .Pct 0.0}} zero{{end}}"><span>{{.Name}}</span>{{if and (not .Required) (eq .Total 0)}}<b>not used</b><small>no resource carries it · optional</small>{{else}}<b>{{printf "%.1f" .Pct}}%</b><small>{{.Compliant}} of {{.Total}} tagged{{if not .Required}} · optional{{end}}{{if .Scope}} · on {{.Scope}}{{end}}</small>{{end}}</div>
   {{end}}
   </div>
 {{end}}
@@ -132,7 +133,7 @@ footer code{font:12px var(--mono)}
       <div class="h r">compliant</div>
       {{range .Matrix}}
       <div class="rt"><span>{{.Type}}</span><small>{{.Resources}}</small></div>
-      {{range .Cells}}<div class="c l{{.Level}}" title="{{.Count}} of {{.Total}}">{{.Pct}}%</div>{{end}}
+      {{range .Cells}}{{if .NA}}<div class="c na" title="not required on this type">n/a</div>{{else}}<div class="c l{{.Level}}" title="{{.Count}} of {{.Total}}">{{.Pct}}%</div>{{end}}{{end}}
       <div class="tot"><b>{{.Compliant}}</b>&nbsp;/ {{.Resources}}</div>
       {{end}}
     </div>

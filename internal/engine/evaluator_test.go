@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -297,7 +298,7 @@ func TestEvaluateResources_OptionalTagStats(t *testing.T) {
 		"project": {Tag: "project", CompliancePct: 100},
 	}
 	for tag, stats := range want {
-		if got := *result.ByTag[tag]; got != stats {
+		if got := *result.ByTag[tag]; !reflect.DeepEqual(got, stats) {
 			t.Errorf("ByTag[%s] = %+v, want %+v", tag, got, stats)
 		}
 	}

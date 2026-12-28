@@ -167,6 +167,47 @@ func TestBuildHTMLReport_Matrix(t *testing.T) {
 	}
 }
 
+func TestBuildHTMLReport_MatrixMarksTagsOutsideTheirScope(t *testing.T) {
+	scan := scanOf(
+		passed("i-1", "aws_instance", "123", tagOwner),
+		passed("b-1", "aws_s3_bucket", "123", tagOwner),
+		failed("b-1", "aws_s3_bucket", "123", "data", types.ReasonMissing),
+	)
+	scan.ByTag = map[string]*types.TagStats{
+		tagOwner: {Tag: tagOwner, Required: true, Present: 2, CompliancePct: 100},
+		"data":   {Tag: "data", Required: true, Missing: 1, Resources: []string{"class:object_storage"}},
+	}
+
+	r := BuildHTMLReport(scan, HTMLOptions{})
+
+	if r.Tags[0].Name != "data" || r.Tags[0].Scope != "class:object_storage" {
+		t.Fatalf("tags = %+v, want data first with its scope", r.Tags)
+	}
+	for _, row := range r.Matrix {
+		data := row.Cells[0]
+		switch row.Type {
+		case "instance":
+			if !data.NA {
+				t.Errorf("instance/data cell = %+v, want n/a", data)
+			}
+		case "s3_bucket":
+			if data.NA || data.Pct != 0 {
+				t.Errorf("s3_bucket/data cell = %+v, want 0%%", data)
+			}
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := WriteHTML(&buf, scan, HTMLOptions{}); err != nil {
+		t.Fatalf("WriteHTML() error = %v", err)
+	}
+	for _, want := range []string{`class="c na"`, "· on class:object_storage"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("HTML misses %q", want)
+		}
+	}
+}
+
 func TestBuildHTMLReport_Headline(t *testing.T) {
 	cases := []struct {
 		name         string

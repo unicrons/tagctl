@@ -1,6 +1,12 @@
 package types
 
-import "time"
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/unicrons/tagctl/internal/equivalence"
+)
 
 // ScanResult contains the results of a compliance scan.
 type ScanResult struct {
@@ -149,6 +155,10 @@ type TagStats struct {
 	// Forbidden indicates the policy forbids this tag or some of its values.
 	Forbidden bool `json:"forbidden,omitempty"`
 
+	// Resources are the resource patterns the tag is limited to (resources:
+	// in the policy); empty when it applies to every resource.
+	Resources []string `json:"resources,omitempty"`
+
 	// Present is the count of resources with this tag.
 	Present int `json:"present"`
 
@@ -160,6 +170,20 @@ type TagStats struct {
 
 	// CompliancePct is the compliance percentage for this tag.
 	CompliancePct float64 `json:"compliance_percent"`
+}
+
+// AppliesTo reports whether the tag is checked on a resource type: every type
+// unless the policy limits it with resources.
+func (s *TagStats) AppliesTo(resourceType string) bool {
+	return len(s.Resources) == 0 || slices.ContainsFunc(s.Resources, func(pattern string) bool {
+		return equivalence.MatchPattern(pattern, resourceType)
+	})
+}
+
+// Scope describes the resources the tag applies to, for reports: the
+// patterns joined by commas, or "" for every resource.
+func (s *TagStats) Scope() string {
+	return strings.Join(s.Resources, ", ")
 }
 
 // CalculateCompliance updates the compliance percentage based on counts.
@@ -178,7 +202,9 @@ func (s *ScanResult) CalculateCompliance() {
 		switch total := tag.Present + tag.Missing; {
 		case total > 0:
 			tag.CompliancePct = float64(tag.Present-tag.Invalid) / float64(total) * 100
-		case !tag.Required:
+		case !tag.Required, len(tag.Resources) > 0:
+			// Nothing to check: an optional tag nobody carries, or a tag
+			// limited to resources the scan did not find.
 			tag.CompliancePct = 100
 		}
 	}

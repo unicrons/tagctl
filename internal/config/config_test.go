@@ -440,6 +440,12 @@ func TestValidate_PolicyRulesAndIgnore(t *testing.T) {
 		{"default with a class", Config{Rules: RulesConfig{Defaults: []DefaultRule{{Resource: "class:object_storage", Set: map[string]string{"owner": "a"}}}}}, ""},
 		{"inherit with an unknown class", Config{Rules: RulesConfig{Inherit: []InheritRule{{Resource: "class:disks", Tags: []string{"owner"}}}}}, `rules.inherit[0]: resource: unknown resource class "disks"`},
 		{"rename with an empty class", Config{Rules: RulesConfig{Rename: []RenameRule{{Resource: "class:", From: "Env", To: "environment"}}}}, `rules.rename[0]: resource: "class:" names no resource class`},
+		{"required tag limited to classes", Config{Policy: PolicyConfig{Required: []TagRequirement{{Name: "data", Resources: []string{"class:object_storage", "class:*_database", "aws_efs_*"}}}}}, ""},
+		{"required tag with an unknown class", Config{Policy: PolicyConfig{Required: []TagRequirement{{Name: "data", Resources: []string{"aws_s3_bucket", "class:objet_storage"}}}}}, `policy.required[0]: resources[1]: unknown resource class "objet_storage" (did you mean object_storage?)`},
+		{"optional tag with a malformed glob", Config{Policy: PolicyConfig{Optional: []TagRequirement{{Name: "team", Resources: []string{"aws_["}}}}}, `policy.optional[0]: resources[0]: invalid glob "aws_["`},
+		{"required tag with an empty pattern", Config{Policy: PolicyConfig{Required: []TagRequirement{{Name: "data", Resources: []string{""}}}}}, "policy.required[0]: resources[0]: empty pattern"},
+		{"forbidden tag limited to a class", Config{Policy: PolicyConfig{Forbidden: []ForbiddenTag{{Name: "public", Resources: []string{"class:object_storage"}}}}}, ""},
+		{"forbidden tag with an unknown class", Config{Policy: PolicyConfig{Forbidden: []ForbiddenTag{{Name: "public", Resources: []string{"class:bucket"}}}}}, `policy.forbidden[0]: resources[0]: unknown resource class "bucket"`},
 	}
 
 	for _, tc := range cases {

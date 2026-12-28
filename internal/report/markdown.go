@@ -88,8 +88,11 @@ func writeMarkdownTags(out *bufio.Writer, scan *types.ScanResult) {
 		if stats.Required {
 			policy = "required"
 		}
+		if scope := stats.Scope(); scope != "" {
+			policy += " on " + scope
+		}
 		fmt.Fprintf(out, "| %s | %s | %s | %d | %d | %d |\n",
-			markdownCell(stats.Tag), policy, markdownPct(stats.CompliancePct), stats.Present, stats.Missing, stats.Invalid)
+			markdownCell(stats.Tag), markdownCell(policy), markdownPct(stats.CompliancePct), stats.Present, stats.Missing, stats.Invalid)
 	}
 }
 

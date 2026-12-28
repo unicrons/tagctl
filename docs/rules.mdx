@@ -414,6 +414,10 @@ config loads, with the closest name when it looks like a typo:
 rules.defaults[0]: resource: unknown resource class "objet_storage" (did you mean object_storage?): tagctl classes lists them
 ```
 
+Policy tags take the same patterns in
+[`resources`](/configuration#limiting-a-tag-to-some-resources), to require a
+tag on one kind of resource only.
+
 Classes are taken from the [cross-cloud equivalence](/providers/equivalence#resource-classes):
 each one gathers the AWS types that do the same job and their GCP and Azure
 counterparts. `tagctl classes` lists them, `tagctl classes object_storage`

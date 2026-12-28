@@ -13,7 +13,7 @@ type Evaluator struct {
 	policy    config.PolicyConfig
 	compiled  map[string]*regexp.Regexp // keyed by pattern text
 	forbidden map[string]config.ForbiddenTag
-	checked   map[string]bool // tags with a required or optional requirement
+	checked   map[string]config.TagRequirement // tags with a required or optional requirement
 }
 
 // NewEvaluator creates a new Evaluator with the given policy.
@@ -22,14 +22,14 @@ func NewEvaluator(policy config.PolicyConfig) (*Evaluator, error) {
 		policy:    policy,
 		compiled:  make(map[string]*regexp.Regexp),
 		forbidden: make(map[string]config.ForbiddenTag, len(policy.Forbidden)),
-		checked:   make(map[string]bool),
+		checked:   make(map[string]config.TagRequirement),
 	}
 
 	for _, req := range slices.Concat(policy.Required, policy.Optional) {
 		if err := e.compile(req.Name, req.Pattern); err != nil {
 			return nil, err
 		}
-		e.checked[req.Name] = true
+		e.checked[req.Name] = req
 	}
 	for _, tag := range policy.Forbidden {
 		if err := e.compile(tag.Name, tag.Pattern); err != nil {
@@ -65,20 +65,26 @@ func (e *EvaluatorError) Error() string {
 
 // EvaluateResourceFindings evaluates a single resource and returns all findings
 // (PASS and FAILED). An optional tag is only checked when the resource carries
-// it, and a forbidden tag only produces a finding when it is violated.
+// it, and a forbidden tag only produces a finding when it is violated. A tag
+// limited to some resources (resources:) is not checked on the others.
 func (e *Evaluator) EvaluateResourceFindings(resource types.Resource) []types.Finding {
 	findings := make([]types.Finding, 0, len(e.policy.Required)+len(e.policy.Optional))
 
 	for _, req := range e.policy.Required {
-		findings = append(findings, e.evaluateRequirement(resource, req))
+		if req.AppliesTo(resource.Type) {
+			findings = append(findings, e.evaluateRequirement(resource, req))
+		}
 	}
 	for _, req := range e.policy.Optional {
-		if resource.HasTag(req.Name) {
+		if req.AppliesTo(resource.Type) && resource.HasTag(req.Name) {
 			findings = append(findings, e.evaluateRequirement(resource, req))
 		}
 	}
 	for _, tag := range e.policy.Forbidden {
-		if e.checked[tag.Name] {
+		if !tag.AppliesTo(resource.Type) {
+			continue
+		}
+		if req, ok := e.checked[tag.Name]; ok && req.AppliesTo(resource.Type) {
 			continue // reported by evaluateRequirement, one finding per tag
 		}
 		if finding, violated := e.forbiddenFinding(resource, tag); violated {
@@ -118,7 +124,7 @@ func (e *Evaluator) forbiddenFinding(resource types.Resource, tag config.Forbidd
 
 // evaluateRequirement checks one tag requirement: presence, then allowed values, then pattern.
 func (e *Evaluator) evaluateRequirement(resource types.Resource, req config.TagRequirement) types.Finding {
-	if tag, ok := e.forbidden[req.Name]; ok {
+	if tag, ok := e.forbidden[req.Name]; ok && tag.AppliesTo(resource.Type) {
 		if finding, violated := e.forbiddenFinding(resource, tag); violated {
 			return finding
 		}
@@ -163,10 +169,10 @@ func (e *Evaluator) EvaluateResources(resources []types.Resource) *types.ScanRes
 	result.Resources = make([]types.ResourceRef, 0, len(resources))
 
 	for _, req := range e.policy.Required {
-		result.ByTag[req.Name] = &types.TagStats{Tag: req.Name, Required: true}
+		result.ByTag[req.Name] = &types.TagStats{Tag: req.Name, Required: true, Resources: req.Resources}
 	}
 	for _, req := range e.policy.Optional {
-		result.ByTag[req.Name] = &types.TagStats{Tag: req.Name}
+		result.ByTag[req.Name] = &types.TagStats{Tag: req.Name, Resources: req.Resources}
 	}
 	for _, tag := range e.policy.Forbidden {
 		if result.ByTag[tag.Name] == nil {

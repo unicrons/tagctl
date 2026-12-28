@@ -781,12 +781,19 @@ Catalogs of approved products to deploy.
 
 ## Writing one policy for three clouds
 
-Required tags apply to every resource on every cloud, so the policy itself needs
-nothing per cloud. Rules and `ignore` select resources by type, and a
+Required tags apply to every resource on every cloud unless
+[`resources`](/configuration#limiting-a-tag-to-some-resources) limits them.
+Policy tags, rules and `ignore` select resources by type, and a
 [`class:` pattern](/rules#resource-classes) selects a kind of resource on the
 three clouds at once:
 
 ```yaml
+policy:
+  required:
+    # Buckets and storage accounts on the three clouds
+    - name: data-classification
+      resources: ["class:object_storage"]
+
 rules:
   defaults:
     # Object storage on the three clouds
