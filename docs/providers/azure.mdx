@@ -199,6 +199,18 @@ is safe to give the identity that applies.
   merge would keep the old spelling. `apply` sends the whole tag set with a `Replace` patch instead,
   built from what it just read.
 
+## Cost
+
+`tagctl cost azure` reports how much actual cost each required tag fails to account for, from
+Cost Management, at a subscription, resource group, management group or billing account
+(`--scope` or `cost.azure.scope`). See [tagctl cost](/commands#azure-cost-management).
+
+```yaml
+cost:
+  azure:
+    scope: /providers/Microsoft.Management/managementGroups/platform
+```
+
 ## Inheritance
 
 The scan records two parents for [`rules.inherit`](/rules#inheritance-rules), from what Resource
