@@ -166,7 +166,9 @@ Error: configuration has 1 error(s)
 ```
 </Accordion>
 
-Warnings do not fail the command; errors do. The same validation runs at the
+Warnings do not fail the command; errors do. With GCP configured, `validate`
+also warns about policy tags and rule values GCP labels cannot hold (see
+[GCP label warnings](/configuration#gcp-label-warnings)). The same validation runs at the
 start of every other command, so `scan` refuses a broken file before calling
 AWS. See [Configuration → Validation](/configuration#validation) for the full
 list of checks.

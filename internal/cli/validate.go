@@ -100,11 +100,15 @@ func (r *validationReport) checkAWSShape() {
 }
 
 // checkParsed loads the file with config.Load, which is what every command
-// does before using the configuration.
+// does before using the configuration, then checks what the loaded config
+// asks of GCP labels.
 func (r *validationReport) checkParsed(path string) {
-	if _, err := config.Load(path); err != nil {
+	cfg, err := config.Load(path)
+	if err != nil {
 		r.addError("%v", err)
+		return
 	}
+	r.warnings = append(r.warnings, gcpLabelWarnings(cfg)...)
 }
 
 // checkPolicy verifies that a tag policy is present and reports its size.

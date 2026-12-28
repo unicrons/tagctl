@@ -240,7 +240,13 @@ plain type globs; `engine.matchGlob`, `engine.ValidateTypePatterns` and
 evaluator skips a tag on types outside its scope, and `TagStats.Resources`
 carries the patterns to the reports. `types.ComplianceByClass` groups a scan's
 resources by class and cloud (`equivalence.ClassesOfType`); the HTML report's
-by-class table and `DiffResult.ByClass` are built on it. `tagctl classes` (`internal/cli/classes.go`)
+by-class table and `DiffResult.ByClass` are built on it.
+
+`tagctl validate` warns about GCP label problems when the config scans GCP
+(`internal/cli/validate_gcp.go`): policy keys, values and patterns
+(`gcp.UnlabelablePattern` walks the regex for a required character GCP rejects)
+and the keys and values rules would write, skipping what `resources` or a rule's
+`resource` keeps off GCP types. `tagctl classes` (`internal/cli/classes.go`)
 lists them. `TestClasses_EveryTaggedCounterpartHasAClass` fails when an entry
 with a same-kind tagged counterpart has no class. The tests that read the
 provider types live in the external package `equivalence_test`: config imports

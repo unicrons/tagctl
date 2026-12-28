@@ -271,7 +271,9 @@ labels, so there is no `vpc` relation.
   lowercase letters, digits, `_` and `-` (international characters included). Keys follow the same
   rules, must start with a letter, and a resource holds at most 64 labels. A policy such as `owner`
   with `pattern: "^.+@.+$"` can never be satisfied by a label: `scan` keeps reporting it, and
-  `apply` refuses the change.
+  `apply` refuses the change. `tagctl validate` warns about such tags and rule values
+  ([GCP label warnings](/configuration#gcp-label-warnings)); limit them to the other clouds with
+  [`resources`](/configuration#limiting-a-tag-to-some-resources).
 </Warning>
 
 - **Label syntax is checked before the API call.** `apply` fails every change of a resource whose

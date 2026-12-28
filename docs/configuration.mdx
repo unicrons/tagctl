@@ -583,7 +583,8 @@ config file (`scan`, `plan`, `apply`, `evaluate` with or without `--policy`,
   `rules.infer[].from_name[].pattern` compile
 - Default rules: `resource` present, `set` not empty, `when` conditions written
   as `tag:<name>` with `absent` or an exact value
-- Glob patterns in `rules.defaults[].resource` and `ignore.resources`
+- Resource patterns (globs and `class:` patterns) in rules, `ignore.resources`
+  and the `resources` of policy tags
 - Kubernetes cluster names (required, unique) and `resource_types` (unknown or
   repeated types are rejected)
 
@@ -592,3 +593,42 @@ no cloud account or no tag policy, and warns about unknown providers, a
 provider key with no accounts, a policy with no required tags and `clouds.aws`
 written as a mapping. `scan` itself runs in demo mode without a provider and
 `evaluate` works from a JSON file.
+
+### GCP label warnings
+
+When the config scans GCP (`clouds.gcp` or `clouds.gcp_organization`),
+`validate` warns about what GCP labels cannot hold: keys and values take only
+lowercase letters, digits, `_` and `-` (up to 63, international characters
+included), and a key starts with a letter. It checks:
+
+- **Policy tags.** A required or optional tag whose key GCP rejects, `values` GCP
+  rejects, or a `pattern` that requires a character GCP rejects: the `@` of an
+  e-mail pattern, an uppercase literal, or a class such as `[A-Z]`. A required
+  tag like that fails on every GCP resource, whatever `apply` does.
+- **Rules.** Keys and values that `rules.defaults` (`set`), `rules.infer` (`tag`,
+  `from_name[].value`, `from_tag[].values`), `rules.inherit` (`tags`) and
+  `rules.rename` (`to`) would write. `apply` refuses them on GCP resources.
+
+```
+Warnings:
+  ⚠ policy.required[1] (owner): pattern "^.+@.+$" requires '@', which GCP labels cannot hold: every GCP resource fails it; limit the tag with resources to the other clouds
+  ⚠ rules.defaults[0]: the value of owner, "platform-team@company.com", is not a valid GCP label value: apply refuses it on GCP resources
+```
+
+A policy tag or rule limited to resource types none of which is a GCP type, with
+[`resources`](#limiting-a-tag-to-some-resources) or a rule's `resource`, is not
+checked. That is the fix for a tag that only makes sense on the other clouds:
+
+```yaml
+policy:
+  required:
+    - name: owner
+      pattern: "^.+@.+$"
+      resources: ["aws_*", "azurerm_*"]
+    - name: owner-team       # what GCP resources carry instead
+      resources: ["google_*"]
+```
+
+The pattern check is conservative. It only follows what every match must
+contain, so a pattern it passes can still match no valid label. These are
+warnings: the config stays valid.
