@@ -2,9 +2,15 @@ package gcp
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"path"
+	"strings"
 
 	cloudasset "google.golang.org/api/cloudasset/v1"
+	"google.golang.org/api/googleapi"
+
+	"github.com/unicrons/tagctl/internal/log"
 )
 
 // asset is a resource as Cloud Asset Inventory reports it.
@@ -35,6 +41,39 @@ type restAssets struct {
 }
 
 func (a restAssets) Search(ctx context.Context, project string, assetTypes []string, each func(asset)) error {
+	found := 0
+	count := func(r asset) { found++; each(r) }
+	err := a.search(ctx, project, assetTypes, count)
+	if found > 0 || len(assetTypes) < 2 || !refused(err) {
+		return err
+	}
+	// One type the API does not search (not offered in every organization,
+	// or retired) refuses the whole request: search the types one by one and
+	// leave out those refused.
+	log.Debug("GCP: Asset search refused (%v), searching type by type", err)
+	var skipped []string
+	for _, assetType := range assetTypes {
+		if typeErr := a.search(ctx, project, []string{assetType}, each); typeErr != nil {
+			if !refused(typeErr) {
+				return typeErr
+			}
+			skipped = append(skipped, assetType)
+		}
+	}
+	if len(skipped) > 0 {
+		log.Info("GCP: Cloud Asset Inventory does not search %s in project %s; those types are not scanned", strings.Join(skipped, ", "), project)
+	}
+	return nil
+}
+
+// refused reports whether err is a 400, the answer to an asset type the
+// search does not support.
+func refused(err error) bool {
+	var apiErr *googleapi.Error
+	return errors.As(err, &apiErr) && apiErr.Code == http.StatusBadRequest
+}
+
+func (a restAssets) search(ctx context.Context, project string, assetTypes []string, each func(asset)) error {
 	call := a.svc.V1.SearchAllResources("projects/" + project).
 		AssetTypes(assetTypes...).
 		PageSize(searchPageSize).

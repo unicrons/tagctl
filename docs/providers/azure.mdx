@@ -33,7 +33,7 @@ are reported under the provider `azure`.
 | Key vault | `azurerm_key_vault` |
 | SQL server and database | `azurerm_mssql_server`, `azurerm_mssql_database` |
 | App Service plan and app | `azurerm_service_plan`, `azurerm_app_service` |
-| … | about fifty common types in all |
+| … | about ninety common types in all, including every counterpart of an AWS type on the [cross-cloud equivalence](/providers/equivalence) page |
 
 A type without a Terraform name is named after its ARM type: `azure_`, the namespace without
 `Microsoft.`, then the type, in snake case. `Microsoft.Network/frontDoors` becomes
@@ -199,6 +199,33 @@ is safe to give the identity that applies.
   merge would keep the old spelling. `apply` sends the whole tag set with a `Replace` patch instead,
   built from what it just read.
 
+## Cost
+
+`tagctl cost azure` reports how much actual cost each required tag fails to account for, from
+Cost Management, at a subscription, resource group, management group or billing account
+(`--scope` or `cost.azure.scope`). See [tagctl cost](/commands#azure-cost-management).
+
+```yaml
+cost:
+  azure:
+    scope: /providers/Microsoft.Management/managementGroups/platform
+```
+
+## Inheritance
+
+The scan records two parents for [`rules.inherit`](/rules#inheritance-rules), from what Resource
+Manager already returns: the resource group of every resource (`from: resource_group`) and the VM
+a managed disk is attached to (`attached_instance`, from the disk's `managedBy`). Azure does not
+copy a resource group's tags to its resources; this rule does, through `plan` and `apply`.
+
+```yaml
+rules:
+  inherit:
+    - resource: "azure*"
+      from: resource_group
+      tags: [cost-center, owner]
+```
+
 ## Limits
 
 - **Tag names are compared ignoring case, values are not.** A resource tagged `Owner` holds the
@@ -210,7 +237,8 @@ is safe to give the identity that applies.
 - **Not every type takes tags.** Resource Manager lists some types whose tags cannot be written
   (classic resources, some child resources); `apply` reports the API's error for those and goes
   on with the others.
-- **Tags are not inherited.** A tag on a resource group does not reach its resources; Azure
-  Policy's `inherit tag from resource group` does that on Azure's side.
+- **Tags are not inherited by Azure.** A tag on a resource group does not reach its resources;
+  use `from: resource_group` (see [Inheritance](#inheritance)) or Azure Policy's
+  `inherit tag from resource group`.
 - **What cannot be read makes the scan partial** (`--allow-partial` accepts it): a listing the API
   refuses, or a resource group that does not exist. What was listed is still evaluated.
