@@ -1,17 +1,94 @@
 # Custom role for `tagctl apply gcp`: read and write labels. Grant it next to
 # tagctlScan, to a different service account, only where tagctl writes.
 #
+# Several update permissions (storage.buckets.update, container.clusters.update,
+# cloudsql.instances.update, ...) allow more than labels: drop the services
+# tagctl should not write to.
+#
 #   gcloud iam roles create tagctlApply --project=PROJECT_ID \
 #     --file=permissions/gcp/tagctl-apply-role.yaml
 title: tagctl apply
 description: Sets labels on Google Cloud resources for tagctl.
 stage: GA
 includedPermissions:
-- compute.instances.get
-- compute.instances.setLabels
+- alloydb.clusters.get
+- alloydb.clusters.update
+- alloydb.instances.get
+- alloydb.instances.update
+- artifactregistry.repositories.get
+- artifactregistry.repositories.update
+- bigquery.datasets.get
+- bigquery.datasets.update
+- bigquery.tables.get
+- bigquery.tables.update
+- bigtable.instances.get
+- bigtable.instances.update
+- certificatemanager.certs.get
+- certificatemanager.certs.update
+- cloudfunctions.functions.get
+- cloudfunctions.functions.update
+- cloudkms.cryptoKeys.get
+- cloudkms.cryptoKeys.update
+- cloudsql.instances.get
+- cloudsql.instances.update
+- composer.environments.get
+- composer.environments.update
+- compute.addresses.get
+- compute.addresses.setLabels
 - compute.disks.get
 - compute.disks.setLabels
-- compute.zoneOperations.get
+- compute.externalVpnGateways.get
+- compute.externalVpnGateways.setLabels
+- compute.forwardingRules.get
+- compute.forwardingRules.setLabels
+- compute.globalAddresses.get
+- compute.globalAddresses.setLabels
+- compute.globalForwardingRules.get
+- compute.globalForwardingRules.setLabels
+- compute.globalOperations.get
+- compute.images.get
+- compute.images.setLabels
+- compute.instances.get
+- compute.instances.setLabels
+- compute.interconnectAttachments.get
+- compute.interconnectAttachments.setLabels
+- compute.interconnects.get
+- compute.interconnects.setLabels
 - compute.regionOperations.get
+- compute.securityPolicies.get
+- compute.securityPolicies.setLabels
+- compute.snapshots.get
+- compute.snapshots.setLabels
+- compute.vpnGateways.get
+- compute.vpnGateways.setLabels
+- compute.vpnTunnels.get
+- compute.vpnTunnels.setLabels
+- compute.zoneOperations.get
+- container.clusters.get
+- container.clusters.update
+- datafusion.instances.get
+- datafusion.instances.update
+- dataproc.clusters.get
+- dataproc.clusters.update
+- eventarc.triggers.get
+- eventarc.triggers.update
+- file.instances.get
+- file.instances.update
+- memcache.instances.get
+- memcache.instances.update
+- pubsub.subscriptions.get
+- pubsub.subscriptions.update
+- pubsub.topics.get
+- pubsub.topics.update
+- redis.instances.get
+- redis.instances.update
+- resourcemanager.projects.get
+- resourcemanager.projects.update
+- secretmanager.secrets.get
+- secretmanager.secrets.update
+- spanner.instances.get
+- spanner.instances.update
 - storage.buckets.get
 - storage.buckets.update
+- workflows.workflows.get
+- workflows.workflows.update

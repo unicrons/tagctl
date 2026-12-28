@@ -49,11 +49,12 @@ const (
 	RelationAttachedInstance = "attached_instance"
 	RelationSourceVolume     = "source_volume"
 	RelationVPC              = "vpc"
+	RelationProject          = "project"
 	RelationResourceGroup    = "resource_group"
 )
 
 // ParentRelations are every relation rules.inherit accepts in from.
-var ParentRelations = []string{RelationAttachedInstance, RelationSourceVolume, RelationVPC, RelationResourceGroup}
+var ParentRelations = []string{RelationAttachedInstance, RelationSourceVolume, RelationVPC, RelationProject, RelationResourceGroup}
 
 // HasTag checks if the resource has a specific tag.
 func (r *Resource) HasTag(key string) bool {

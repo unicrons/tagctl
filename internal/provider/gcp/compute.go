@@ -14,12 +14,16 @@ import (
 const (
 	kindInstances = "instances"
 	kindDisks     = "disks"
+	// kindSnapshots is listed only to find the disk each snapshot was taken
+	// from; snapshots are labelled through restLabels.
+	kindSnapshots = "snapshots"
 )
 
 // Location scopes of a Compute Engine resource.
 const (
 	scopeZones   = "zones"
 	scopeRegions = "regions"
+	scopeGlobal  = "global"
 )
 
 // computeRef addresses a zonal or regional Compute Engine resource. Its
@@ -32,6 +36,9 @@ type computeRef struct {
 }
 
 func (r computeRef) String() string {
+	if r.Scope == scopeGlobal {
+		return scopeGlobal + "/" + r.Kind + "/" + r.Name
+	}
 	return r.Scope + "/" + r.Location + "/" + r.Kind + "/" + r.Name
 }
 
@@ -43,12 +50,17 @@ func (r computeRef) region() string {
 	return r.Location
 }
 
-// parseComputeRef splits a resource id of the given kind.
+// parseComputeRef splits the full resource name of a resource of the given
+// kind: //compute.googleapis.com/projects/<p>/zones/<zone>/<kind>/<name>.
 func parseComputeRef(id, kind string) (computeRef, error) {
-	parts := strings.Split(id, "/")
-	if len(parts) != 4 || (parts[0] != scopeZones && parts[0] != scopeRegions) || parts[2] != kind || parts[1] == "" || parts[3] == "" {
-		return computeRef{}, fmt.Errorf("invalid %s id %q, want zones/<zone>/%s/<name> or regions/<region>/%s/<name>", kind, id, kind, kind)
+	host, rest, ok := fullName(id)
+	parts := strings.Split(rest, "/")
+	if !ok || host != computeHost || len(parts) != 6 || parts[0] != "projects" ||
+		(parts[2] != scopeZones && parts[2] != scopeRegions) || parts[4] != kind || parts[3] == "" || parts[5] == "" {
+		return computeRef{}, fmt.Errorf("invalid %s id %q, want //%s/projects/<project>/zones/<zone>/%s/<name> or .../regions/<region>/%s/<name>",
+			kind, id, computeHost, kind, kind)
 	}
+	parts = parts[2:]
 	return computeRef{Scope: parts[0], Location: parts[1], Kind: parts[2], Name: parts[3]}, nil
 }
 
@@ -58,6 +70,10 @@ type labeled struct {
 	Labels      map[string]string
 	Fingerprint string
 	Created     string
+	// Users are the instances a disk is attached to, as URLs.
+	Users []string
+	// SourceDisk is the disk a snapshot was taken from, as a URL.
+	SourceDisk string
 }
 
 // computeAPI is the Compute Engine API the provider uses; restCompute
@@ -104,6 +120,17 @@ func (c restCompute) List(ctx context.Context, project, kind string, each func(l
 			return nil
 		})
 		return unreachable, err
+	case kindSnapshots:
+		err := c.svc.Snapshots.List(project).Context(ctx).Pages(ctx, func(page *compute.SnapshotList) error {
+			for _, snap := range page.Items {
+				each(labeled{
+					Ref:    computeRef{Scope: scopeGlobal, Location: "global", Kind: kindSnapshots, Name: snap.Name},
+					Labels: snap.Labels, Fingerprint: snap.LabelFingerprint, Created: snap.CreationTimestamp, SourceDisk: snap.SourceDisk,
+				})
+			}
+			return nil
+		})
+		return nil, err
 	default:
 		return nil, fmt.Errorf("unknown kind %q", kind)
 	}
@@ -201,7 +228,7 @@ func fromDisk(disk *compute.Disk) labeled {
 	if disk.Zone == "" {
 		ref.Scope, ref.Location = scopeRegions, path.Base(disk.Region)
 	}
-	return labeled{Ref: ref, Labels: disk.Labels, Fingerprint: disk.LabelFingerprint, Created: disk.CreationTimestamp}
+	return labeled{Ref: ref, Labels: disk.Labels, Fingerprint: disk.LabelFingerprint, Created: disk.CreationTimestamp, Users: disk.Users}
 }
 
 // zoneRegion is the region of a zone: europe-west1-b → europe-west1.
