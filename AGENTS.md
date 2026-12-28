@@ -238,7 +238,9 @@ plain type globs; `engine.matchGlob`, `engine.ValidateTypePatterns` and
 `scan --resource-type` all accept classes, and so do policy tags in
 `resources` (`TagRequirement.AppliesTo`, `ForbiddenTag.AppliesTo`): the
 evaluator skips a tag on types outside its scope, and `TagStats.Resources`
-carries the patterns to the reports. `tagctl classes` (`internal/cli/classes.go`)
+carries the patterns to the reports. `types.ComplianceByClass` groups a scan's
+resources by class and cloud (`equivalence.ClassesOfType`); the HTML report's
+by-class table and `DiffResult.ByClass` are built on it. `tagctl classes` (`internal/cli/classes.go`)
 lists them. `TestClasses_EveryTaggedCounterpartHasAClass` fails when an entry
 with a same-kind tagged counterpart has no class. The tests that read the
 provider types live in the external package `equivalence_test`: config imports

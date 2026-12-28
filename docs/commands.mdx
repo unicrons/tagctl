@@ -457,7 +457,7 @@ Every scan generates reports in the `output/` directory, or in the one
 |--------|------|-------------|
 | JSON | `scan-TIMESTAMP.json` | Complete scan results with all metadata and findings |
 | CSV | `scan-TIMESTAMP.csv` | All findings (PASS/FAILED) with resource ARNs |
-| HTML | `scan-TIMESTAMP.html` | Standalone visual report: per-tag coverage, resource-type × tag matrix, accounts, a by-tag-value table (pick a policy tag, such as `owner`, to see resources, compliant resources and compliance per value plus an `(untagged)` row; selecting a value filters the findings to its resources) and a findings table with status filter and pager (25–250 rows or all). No external assets, opens offline; printing shows every row of the active filter |
+| HTML | `scan-TIMESTAMP.html` | Standalone visual report: per-tag coverage, resource-type × tag matrix, accounts, a by-tag-value table (pick a policy tag, such as `owner`, to see resources, compliant resources and compliance per value plus an `(untagged)` row; selecting a value filters the findings to its resources) a by-class table (compliance per [resource class](/rules#resource-classes) and cloud, to compare object storage on AWS, GCP and Azure side by side) and a findings table with status filter and pager (25–250 rows or all). No external assets, opens offline; printing shows every row of the active filter |
 
 Each finding includes:
 - **Status**: `PASS` (tag present and valid) or `FAILED` (missing or invalid)
@@ -1264,6 +1264,27 @@ When either file is a [partial scan](#partial-scans), `diff` prints a warning to
 stderr: resources discovery missed look new or removed, and their findings look
 regressed or resolved.
 
+### By resource class
+
+`diff` also compares compliance per [resource class](/rules#resource-classes)
+and cloud: object storage on AWS, GCP and Azure, each against its baseline. The
+table output lists, under **By class**, the classes whose compliance moved on a
+cloud or that gained or lost resources there, worst first; a class found on
+only one side reads `new` or `gone`. `-o json` holds every class and cloud
+either scan found a resource of in `by_class`:
+
+```json
+"by_class": [
+  {"class": "object_storage", "cloud": "aws", "compliance_percent_before": 50,
+   "compliance_percent_after": 100, "total_before": 2, "total_after": 2}
+]
+```
+
+A resource is compliant when it passes every tag check, as in the overall
+percentage. Only types in a class count, so Kubernetes resources and Azure
+types named after their ARM type are left out; the CSV output has no class
+rows.
+
 Older versions counted every resource without an optional tag as `missing`.
 Comparing a scan written by one of them with a newer scan shows a one-off jump
 in that tag's row under **By tag**; findings and required tags compare as before.
@@ -1308,6 +1329,10 @@ Resolved:
 
 By tag:
   owner                     88.0% →  62.0%  (-26.0%)
+
+By class:
+  virtual_machine  AWS    90.0% of 10 → 60.0% of 10  (-30.0%)
+  object_storage   GCP    — → 100.0% of 1            (new)
 ```
 
 ### Gating a pipeline on drift

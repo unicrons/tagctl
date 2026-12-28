@@ -245,6 +245,61 @@ func buildClasses() []Class {
 	return classes
 }
 
+// Clouds of a class membership, as ClassesOfType reports them.
+const (
+	CloudAWS   = "aws"
+	CloudGCP   = "gcp"
+	CloudAzure = "azure"
+)
+
+// Clouds lists the clouds classes span, in the order reports show them.
+var Clouds = []string{CloudAWS, CloudGCP, CloudAzure}
+
+// Names of the clouds, as reports show them.
+const (
+	NameAWS   = "AWS"
+	NameGCP   = "GCP"
+	NameAzure = "Azure"
+)
+
+// CloudName is how reports name a cloud of Clouds; any other value is
+// returned unchanged.
+func CloudName(cloud string) string {
+	switch cloud {
+	case CloudAWS:
+		return NameAWS
+	case CloudGCP:
+		return NameGCP
+	case CloudAzure:
+		return NameAzure
+	}
+	return cloud
+}
+
+// Membership places a resource type in a class, on one cloud.
+type Membership struct {
+	Class string
+	Cloud string
+}
+
+var memberships = sync.OnceValue(func() map[string][]Membership {
+	byType := map[string][]Membership{}
+	for _, c := range Classes() {
+		for cloud, list := range map[string][]string{CloudAWS: c.AWS, CloudGCP: c.GCP, CloudAzure: c.Azure} {
+			for _, t := range list {
+				byType[t] = append(byType[t], Membership{Class: c.Name, Cloud: cloud})
+			}
+		}
+	}
+	return byType
+})
+
+// ClassesOfType lists the classes a resource type belongs to, with its cloud;
+// none for a type in no class. The slice is shared: do not modify it.
+func ClassesOfType(resourceType string) []Membership {
+	return memberships()[resourceType]
+}
+
 // ClassNamed returns the class with that name.
 func ClassNamed(name string) (Class, bool) {
 	classes := Classes()

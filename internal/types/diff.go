@@ -36,6 +36,10 @@ type DiffResult struct {
 
 	// ByAccount holds the per-account movement, keyed by account.
 	ByAccount map[string]*AccountDelta `json:"by_account"`
+
+	// ByClass holds the movement per resource class and cloud, for every
+	// class and cloud either scan found a resource of, in class order.
+	ByClass []ClassDelta `json:"by_class"`
 }
 
 // CompliancePctDelta is the change in overall compliance, positive when
@@ -99,4 +103,32 @@ type AccountDelta struct {
 // Delta is the change in compliance percentage for this account.
 func (a *AccountDelta) Delta() float64 {
 	return a.CompliancePctAfter - a.CompliancePctBefore
+}
+
+// ClassDelta is the movement in compliance of one resource class on one cloud.
+type ClassDelta struct {
+	// Class is the resource class name.
+	Class string `json:"class"`
+
+	// Cloud is aws, gcp or azure.
+	Cloud string `json:"cloud"`
+
+	// CompliancePctBefore is the baseline compliance percentage, 0 when the
+	// baseline had no resource of the class there.
+	CompliancePctBefore float64 `json:"compliance_percent_before"`
+
+	// CompliancePctAfter is the current compliance percentage, 0 when the
+	// current scan has no resource of the class there.
+	CompliancePctAfter float64 `json:"compliance_percent_after"`
+
+	// TotalBefore is the resource count in the baseline.
+	TotalBefore int `json:"total_before"`
+
+	// TotalAfter is the resource count now.
+	TotalAfter int `json:"total_after"`
+}
+
+// Delta is the change in compliance percentage for this class and cloud.
+func (c *ClassDelta) Delta() float64 {
+	return c.CompliancePctAfter - c.CompliancePctBefore
 }

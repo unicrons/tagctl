@@ -49,6 +49,19 @@ h2::before{content:"";width:14px;height:14px;background:var(--ind);clip-path:pol
 .matrix .c.l2{background:var(--c2)}
 .matrix .c.l3{background:var(--c3);color:#fff}
 .matrix .c.l4{background:var(--c4);color:#fff}
+.classes{display:grid;grid-template-columns:minmax(180px,1.4fr) repeat(3,minmax(110px,1fr));gap:3px;align-items:stretch}
+.classes .h{font-size:12px;color:var(--dim);padding:0 0 6px;text-align:center}
+.classes .h:first-child{text-align:left}
+.classes .rt{font:13px var(--mono);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:8px}
+.classes .rt small{color:var(--dim)}
+.classes .c{min-height:36px;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums;line-height:1.2}
+.classes .c small{font-size:11px;opacity:.8}
+.classes .c.none{background:none;border:1px dashed var(--c0);color:var(--dim)}
+.classes .c.l0{background:var(--c0);color:var(--dim)}
+.classes .c.l1{background:var(--c1)}
+.classes .c.l2{background:var(--c2)}
+.classes .c.l3{background:var(--c3);color:#fff}
+.classes .c.l4{background:var(--c4);color:#fff}
 .matrix .c.na{background:none;border:1px dashed var(--c0);color:var(--dim)}
 .matrix .tot{text-align:right;padding:0 8px;display:flex;align-items:center;justify-content:flex-end;color:var(--dim);font-variant-numeric:tabular-nums}
 .matrix .tot b{color:var(--fg);font-weight:500}
@@ -139,6 +152,20 @@ footer code{font:12px var(--mono)}
     </div>
   </div>
   <div class="legend">0%<i style="background:var(--c0)"></i><i style="background:var(--c1)"></i><i style="background:var(--c2)"></i><i style="background:var(--c3)"></i><i style="background:var(--c4)"></i>100% tagged</div>
+{{end}}
+
+{{if .ByClass}}
+  <h2 id="by-class">By kind of resource</h2>
+  <p class="sub">Share of resources passing every tag check, per resource class and cloud: object storage on AWS, GCP and Azure side by side. Only types in a class count; <code>tagctl classes</code> lists them.</p>
+  <div class="scroll">
+    <div class="classes">
+      <div class="h">class</div><div class="h">AWS</div><div class="h">GCP</div><div class="h">Azure</div>
+      {{range .ByClass}}
+      <div class="rt"><span>{{.Class}}</span><small>{{.Resources}}</small></div>
+      {{range .Clouds}}{{if .Total}}<div class="c l{{.Level}}" title="{{.Compliant}} of {{.Total}} compliant">{{printf "%.0f" .Pct}}%<small>{{.Compliant}} / {{.Total}}</small></div>{{else}}<div class="c none" title="no resource of this class">—</div>{{end}}{{end}}
+      {{end}}
+    </div>
+  </div>
 {{end}}
 
 {{if .Accounts}}
