@@ -212,7 +212,6 @@ Resources:
                   - elasticloadbalancing:DescribeTargetGroups
                   - elasticloadbalancing:DescribeTags
                   - globalaccelerator:ListTagsForResource
-                  - apigateway:GET
                   - route53:ListHostedZones
                   - cloudfront:ListDistributions
                   - s3:ListAllMyBuckets
@@ -301,6 +300,13 @@ Resources:
                   - workspaces:DescribeWorkspaces
                   - ce:GetCostAndUsage
                 Resource: "*"
+              - Sid: ApiGatewayListing
+                Effect: Allow
+                Action:
+                  - apigateway:GET
+                Resource:
+                  - "arn:aws:apigateway:*::/restapis"
+                  - "arn:aws:apigateway:*::/apis"
               - Sid: PerResourceTagFallback
                 Effect: Allow
                 Action:

@@ -43,9 +43,19 @@ type restBilling struct {
 // queryWait is how long one call waits for the job before asking again.
 const queryWait = 30 * time.Second
 
+// maxBytesBilled caps what one query may bill: 1 TiB, far more than a
+// billing export holds, so a wrong table fails instead of billing a scan of
+// it. queryDeadline bounds the wait for a job that never completes.
+const (
+	maxBytesBilled = 1 << 40
+	queryDeadline  = 15 * time.Minute
+)
+
 func (b restBilling) Query(ctx context.Context, sql string, params map[string]string) ([][]string, error) {
 	legacy := false
-	req := &bigquery.QueryRequest{Query: sql, UseLegacySql: &legacy, TimeoutMs: queryWait.Milliseconds()}
+	ctx, cancel := context.WithTimeout(ctx, queryDeadline)
+	defer cancel()
+	req := &bigquery.QueryRequest{Query: sql, UseLegacySql: &legacy, TimeoutMs: queryWait.Milliseconds(), MaximumBytesBilled: maxBytesBilled}
 	for name, value := range params {
 		req.QueryParameters = append(req.QueryParameters, &bigquery.QueryParameter{
 			Name: name, ParameterType: &bigquery.QueryParameterType{Type: "STRING"},

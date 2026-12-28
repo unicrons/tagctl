@@ -94,6 +94,12 @@ runs:
           argv+=(--config "$TAGCTL_CONFIG")
         fi
         code=0
+        # Tag values and error messages come from the scanned accounts: stop
+        # the runner reading workflow commands (::add-mask::, ::error::) in
+        # tagctl's output, with a token nobody can guess to resume after it.
+        stop_token="tagctl-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        echo "::stop-commands::$stop_token"
         "$RUNNER_TEMP/tagctl-bin/tagctl" "${argv[@]}" || code=$?
+        echo "::$stop_token::"
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         exit "$code"

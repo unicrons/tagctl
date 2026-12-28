@@ -10,7 +10,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"unicode"
 
 	"golang.org/x/oauth2"
 	cloudasset "google.golang.org/api/cloudasset/v1"
@@ -61,6 +63,10 @@ type Provider struct {
 	// identity and via describe the credentials in use, for Target.
 	identity string
 	via      string
+
+	// projectNumber resolves the number of the project, which addresses its
+	// own labels and owns its buckets; nil (tests) knows no number.
+	projectNumber func() (string, error)
 }
 
 // New connects to one project with Application Default Credentials.
@@ -95,7 +101,14 @@ func New(ctx context.Context, account config.GCPAccount) (*Provider, error) {
 	p := NewWithClients(project, account.Regions, restCompute{svc: computeSvc}, restStorage{svc: storageSvc})
 	p.permissions = restResourceManager{svc: crmSvc}
 	p.assets = restAssets{svc: assetSvc}
-	p.labels = restLabels{client: oauth2.NewClient(ctx, creds.tokens)}
+	p.labels = restLabels{client: googleOnlyClient(oauth2.NewClient(ctx, creds.tokens))}
+	p.projectNumber = sync.OnceValues(func() (string, error) {
+		got, getErr := crmSvc.Projects.Get("projects/" + project).Context(ctx).Do()
+		if getErr != nil {
+			return "", fmt.Errorf("resolving the number of project %s: %w", project, getErr)
+		}
+		return strings.TrimPrefix(got.Name, "projects/"), nil
+	})
 	p.identity, p.via = creds.identity, creds.via
 	log.Info("GCP: Connected to project %s as %s (%s)", project, creds.identity, creds.via)
 	return p, nil
@@ -329,6 +342,9 @@ func (p *Provider) updateOtherLabels(ctx context.Context, r types.Resource, set 
 	if !ok || p.labels == nil {
 		return fmt.Errorf("resource type %q cannot be labelled by tagctl", r.Type)
 	}
+	if err := checkWritableName(r.ID); err != nil {
+		return err
+	}
 	if err := p.checkProject(r.ID); err != nil {
 		return err
 	}
@@ -336,25 +352,75 @@ func (p *Provider) updateOtherLabels(ctx context.Context, r types.Resource, set 
 }
 
 // checkProject refuses a resource of another project, so a plan cannot
-// write somewhere the scan did not look. A project's own labels are
-// addressed by its number, so its full name is not checked.
+// write somewhere the scan did not look. The resource must sit under
+// projects/<project>; a project is addressed by its number, which must be
+// this project's.
 func (p *Provider) checkProject(id string) error {
 	_, path, ok := fullName(id)
 	if !ok {
 		return fmt.Errorf("invalid id %q, want a full resource name", id)
 	}
 	parts := strings.Split(path, "/")
-	if len(parts) > 2 && parts[0] == "projects" && parts[1] != p.project && !numericProject.MatchString(parts[1]) {
-		return fmt.Errorf("%s is not in project %s", id, p.project)
+	if len(parts) < 2 || parts[0] != "projects" {
+		return fmt.Errorf("invalid id %q, want a resource under projects/%s", id, p.project)
 	}
-	return nil
+	if parts[1] == p.project {
+		return nil
+	}
+	if numericProject.MatchString(parts[1]) {
+		if number, err := p.number(); err != nil {
+			return err
+		} else if number != "" && parts[1] == number {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is not in project %s", id, p.project)
+}
+
+// number is the project's number, "" when the provider cannot resolve one.
+func (p *Provider) number() (string, error) {
+	if p.projectNumber == nil {
+		return "", nil
+	}
+	return p.projectNumber()
 }
 
 var numericProject = regexp.MustCompile(`^[0-9]+$`)
 
+// checkWritableName refuses a resource name that could change where a write
+// goes once it is put in a URL: characters that end the path or carry
+// credentials (? # % @ \), whitespace and control characters, and empty, "."
+// or ".." segments. Names tagctl scans never hold them; a crafted plan might.
+func checkWritableName(id string) error {
+	host, rest, ok := fullName(id)
+	if !ok {
+		return fmt.Errorf("invalid id %q, want a full resource name", id)
+	}
+	if strings.ContainsAny(id, "?#%@\\") || strings.ContainsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("invalid id %q: it holds a character no resource name has", id)
+	}
+	if !strings.HasSuffix(host, ".googleapis.com") || strings.ContainsAny(host, ":") {
+		return fmt.Errorf("invalid id %q: the service %q is not a Google API", id, host)
+	}
+	for seg := range strings.SplitSeq(rest, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("invalid id %q: empty, . or .. path segment", id)
+		}
+	}
+	// Regional services put the location in the host name.
+	if location := locationOf(rest); location != "" && !locationPattern.MatchString(location) {
+		return fmt.Errorf("invalid id %q: location %q is not a GCP location", id, location)
+	}
+	return nil
+}
 func (p *Provider) updateComputeLabels(ctx context.Context, id, kind string, set map[string]string, remove []string) error {
 	ref, err := parseComputeRef(id, kind)
 	if err != nil {
+		return err
+	}
+	// The calls address p.project: an id of another project would write to
+	// the resource of the same name here.
+	if err = p.checkProject(id); err != nil {
 		return err
 	}
 	current, err := p.compute.Get(ctx, p.project, ref)
@@ -379,6 +445,15 @@ func (p *Provider) updateBucketLabels(ctx context.Context, id string, set map[st
 	current, err := p.storage.GetBucket(ctx, name)
 	if err != nil {
 		return err
+	}
+	// Bucket names are global: the id names no project, so the bucket's own
+	// project number is checked against this project's.
+	number, err := p.number()
+	if err != nil {
+		return err
+	}
+	if number != "" && current.ProjectNumber != "" && current.ProjectNumber != number {
+		return fmt.Errorf("bucket %s is in project number %s, not in project %s", name, current.ProjectNumber, p.project)
 	}
 	merged := mergeLabels(current.Labels, set, remove)
 	if err = validateLabels(merged); err != nil {

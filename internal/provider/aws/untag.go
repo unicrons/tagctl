@@ -117,6 +117,9 @@ func (p *Provider) RemoveTags(ctx context.Context, resource types.Resource, keys
 	if len(keys) == 0 {
 		return nil
 	}
+	if err := p.checkTarget(resource); err != nil {
+		return provider.NewProviderError(providerName, "remove_tags", resource.Identity(), err)
+	}
 	route, region, err := untagRouteFor(resource, p.globalRegion())
 	if err != nil {
 		return provider.NewProviderError(providerName, "remove_tags", resource.Identity(), err)

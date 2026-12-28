@@ -191,6 +191,28 @@ func TestRealApplier_RoutesChangesToTheirOwnAccount(t *testing.T) {
 	}
 }
 
+func TestRealApplier_ChangeWithoutAccountNeedsASingleProvider(t *testing.T) {
+	change := types.TagChange{Resource: types.Resource{ID: "i-x", Provider: "aws", Type: "aws_instance"}, Tag: "owner", NewValue: "x", Action: types.ActionAdd}
+
+	a := &accountAwareProvider{account: "111111111111"}
+	b := &accountAwareProvider{account: "222222222222"}
+	result, err := NewApplier([]provider.Provider{a, b}).Apply(context.Background(), &types.Plan{Changes: []types.TagChange{change}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.tagged)+len(b.tagged) != 0 || result.ErrorCount != 1 {
+		t.Errorf("with two accounts a change without one went to %v %v, result %+v", a.tagged, b.tagged, result)
+	}
+
+	only := &accountAwareProvider{account: "111111111111"}
+	if _, err = NewApplier([]provider.Provider{only}).Apply(context.Background(), &types.Plan{Changes: []types.TagChange{change}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(only.tagged) != 1 {
+		t.Errorf("with one account the change was not applied: %v", only.tagged)
+	}
+}
+
 type resourceRecorder struct {
 	funcProvider
 	mu     sync.Mutex

@@ -191,8 +191,8 @@ func findLatestScanIn(dir string) (string, error) {
 		name := entry.Name()
 		// Match scan-YYYYMMDD-HHMMSS.json pattern
 		if len(name) > 5 && name[:5] == "scan-" && name[len(name)-5:] == ".json" {
-			info, err := entry.Info()
-			if err != nil {
+			info, ok := pickable(entry)
+			if !ok {
 				continue
 			}
 
@@ -222,7 +222,7 @@ func savePlanAndOutput(plan *types.Plan, outputDir, outFile, format string) erro
 		return fmt.Errorf("failed to marshal plan: %w", err)
 	}
 
-	if err := os.WriteFile(planFile, planJSON, 0o600); err != nil {
+	if err := writePrivateFile(planFile, planJSON); err != nil {
 		return fmt.Errorf("failed to write plan file: %w", err)
 	}
 

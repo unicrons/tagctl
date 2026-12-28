@@ -35,6 +35,14 @@ func TestGrants_ScanIsUnscopedAndApplyIsScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range scan {
+		// apigateway:GET on "*" would also read API key values
+		// (GET /apikeys?includeValues=true): only the API listings are granted.
+		if g.Action == "apigateway:GET" {
+			if !slices.Equal(g.Resources, []string{"arn:aws:apigateway:*::/restapis", "arn:aws:apigateway:*::/apis"}) {
+				t.Errorf("apigateway:GET grant = %+v, want the API listings only", g)
+			}
+			continue
+		}
 		if !slices.Equal(g.Resources, []string{"*"}) {
 			t.Errorf("scan grant %+v is scoped", g)
 		}

@@ -137,7 +137,7 @@ func write(level Level, color, tag, format string, args ...interface{}) {
 	if UseColor(out) {
 		tag = color + tag + colorReset
 	}
-	line := fmt.Sprintf("%s %s\n", tag, Printable(fmt.Sprintf(format, args...)))
+	line := fmt.Sprintf("%s %s\n", tag, Printable(fmt.Sprintf(format, oneLine(args)...)))
 	emit := func() { fmt.Fprint(out, line) }
 
 	if holder != nil {
@@ -147,13 +147,62 @@ func write(level Level, color, tag, format string, args ...interface{}) {
 	emit()
 }
 
-// Printable replaces control characters, so a cloud value or error written to
-// a terminal cannot drive it through escape sequences. Line breaks and tabs stay.
+// Printable replaces control and format characters, so a cloud value or
+// error written to a terminal cannot drive it through escape sequences or
+// reorder what it shows (bidi overrides, zero-width characters). Line breaks
+// and tabs stay. A line that would start with "::" gets its first ':'
+// replaced: GitHub Actions reads such a line on stdout or stderr as a
+// workflow command (::error::, ::add-mask::, ::stop-commands::).
 func Printable(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+	mapped := strings.Map(func(r rune) rune {
+		if (unicode.IsControl(r) && r != '\n' && r != '\t') || Hidden(r) {
 			return '?'
 		}
 		return r
 	}, s)
+	lines := strings.Split(mapped, "\n")
+	for i, line := range lines {
+		lines[i] = NoCommand(line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Hidden reports whether a character changes how text around it shows
+// without showing itself: format characters (bidi overrides and isolates,
+// zero-width spaces and joiners) and the line and paragraph separators.
+func Hidden(r rune) bool {
+	return unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029'
+}
+
+// NoCommand replaces the first ':' of a line that, leading whitespace aside,
+// starts with "::", so GitHub Actions does not run it as a workflow command.
+func NoCommand(line string) string {
+	trimmed := strings.TrimLeft(line, " \t")
+	if !strings.HasPrefix(trimmed, "::") {
+		return line
+	}
+	return line[:len(line)-len(trimmed)] + "?" + trimmed[1:]
+}
+
+// oneLine turns the line breaks of string, error and Stringer arguments into
+// spaces, so a value from a cloud account cannot start a forged log line;
+// only the format string decides where lines break.
+func oneLine(args []any) []any {
+	flat := func(s string) string {
+		return strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ").Replace(s)
+	}
+	out := make([]any, len(args))
+	for i, arg := range args {
+		switch v := arg.(type) {
+		case string:
+			out[i] = flat(v)
+		case error:
+			out[i] = flat(v.Error())
+		case fmt.Stringer:
+			out[i] = flat(v.String())
+		default:
+			out[i] = arg
+		}
+	}
+	return out
 }

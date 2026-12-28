@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
@@ -229,12 +230,30 @@ func (p *Provider) RemoveTags(ctx context.Context, r types.Resource, keys []stri
 	return nil
 }
 
-// checkScope refuses an id outside this subscription, so a plan cannot write
-// somewhere the scan did not look.
+// checkScope refuses an id outside this subscription, or outside the
+// configured resource groups, so a plan cannot write somewhere the scan did
+// not look. The id goes into the request path unescaped, so one that could
+// move the path (.., ?, #, %, empty segments, whitespace) is refused before
+// it is parsed.
 func (p *Provider) checkScope(id string) error {
-	prefix := "/subscriptions/" + p.subscription + "/"
-	if !strings.HasPrefix(strings.ToLower(id), strings.ToLower(prefix)) {
+	if strings.ContainsAny(id, "?#%\\") || strings.Contains(id, "//") ||
+		strings.ContainsFunc(id, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("invalid resource id %q", id)
+	}
+	for seg := range strings.SplitSeq(strings.TrimPrefix(id, "/"), "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return fmt.Errorf("invalid resource id %q", id)
+		}
+	}
+	parsed, err := arm.ParseResourceID(id)
+	if err != nil {
+		return fmt.Errorf("invalid resource id %q: %w", id, err)
+	}
+	if !strings.EqualFold(parsed.SubscriptionID, p.subscription) {
 		return fmt.Errorf("not a resource of subscription %s", p.subscription)
+	}
+	if parsed.ResourceGroupName != "" && !p.wantGroup(parsed.ResourceGroupName) {
+		return fmt.Errorf("not in the resource groups configured for subscription %s", p.subscription)
 	}
 	return nil
 }

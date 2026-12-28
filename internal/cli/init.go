@@ -2,8 +2,11 @@ package cli
 
 import (
 	"embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -109,11 +112,20 @@ func runInit(cmd *cobra.Command, args []string) error {
 
 	printBanner()
 
-	if _, err := os.Stat(configName); err == nil {
+	// O_EXCL fails on any existing path, a dangling symlink included, and
+	// leaves no window between the check and the write.
+	file, err := os.OpenFile(filepath.Clean(configName), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("config file %s already exists", configName)
 	}
-
-	if err := os.WriteFile(configName, content, 0o600); err != nil {
+	if err != nil {
+		return fmt.Errorf("failed to create config file: %w", err)
+	}
+	if _, err = file.Write(content); err != nil {
+		_ = file.Close()
+		return fmt.Errorf("failed to create config file: %w", err)
+	}
+	if err = file.Close(); err != nil {
 		return fmt.Errorf("failed to create config file: %w", err)
 	}
 

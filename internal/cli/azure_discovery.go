@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -70,17 +71,25 @@ func connectAzureMembers(ctx context.Context, members []azureMember) []connectio
 
 // limitAzureToPlan turns the entries without a subscription into the
 // subscriptions a plan writes to that no entry names, so apply lists no
-// subscription and connects to no other.
+// subscription and connects to no other. A plan names subscriptions only as
+// data: one that is not a GUID is dropped, and with AZURE_SUBSCRIPTION_ID set
+// (which limits the scan to it) only that one is kept. The changes of a
+// dropped subscription fail, as no provider is connected for them.
 func limitAzureToPlan(cfg *config.Config, plan *types.Plan) {
 	named, every := azureEntries(cfg)
 	if len(every) == 0 {
 		return
 	}
+	only := os.Getenv("AZURE_SUBSCRIPTION_ID")
 	var planned []string
 	for _, change := range plan.Changes {
 		id := change.Resource.Account
 		if change.Resource.Provider != providerAzure || id == "" || slices.Contains(planned, id) ||
 			slices.ContainsFunc(named, func(acc config.AzureAccount) bool { return strings.EqualFold(acc.Subscription, id) }) {
+			continue
+		}
+		if !config.ValidAzureSubscription(id) || (only != "" && !strings.EqualFold(id, only)) {
+			log.Error("Azure: the plan names subscription %q, which this run does not scan; its changes are skipped", id)
 			continue
 		}
 		planned = append(planned, id)

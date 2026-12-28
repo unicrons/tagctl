@@ -96,11 +96,24 @@ func TestPrintApplyResult_ListsEveryFailedChange(t *testing.T) {
 		"Applied successfully: 1 changes\n",
 		"Errors: 2\n",
 		"Failed changes:\n",
-		"  • aws_instance.i-1: owner - AccessDenied\n",
-		"  • aws_s3_bucket.logs: environment - throttled\n",
+		"  • aws_instance i-1: owner - AccessDenied\n",
+		"  • aws_s3_bucket logs: environment - throttled\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output misses %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestChangeTarget_ShowsWhatIsWritten(t *testing.T) {
+	crafted := types.TagChange{Resource: types.Resource{
+		Type: "aws_s3_bucket", ID: "harmless", ARN: "arn:aws:s3:::payroll", Provider: "aws", Account: "111",
+	}}
+	if got := changeTarget(crafted); !strings.Contains(got, "arn:aws:s3:::payroll") {
+		t.Errorf("changeTarget() = %q, want the ARN that is tagged", got)
+	}
+	plan := &types.Plan{Changes: []types.TagChange{crafted, {Resource: types.Resource{Provider: "aws", Account: "222"}}, crafted}}
+	if got := planAccounts(plan); strings.Join(got, ",") != "aws/111,aws/222" {
+		t.Errorf("planAccounts() = %v", got)
 	}
 }

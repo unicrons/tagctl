@@ -511,11 +511,12 @@ func signedMoney(amount float64, currency string) string {
 
 // truncate shortens a value so the columns stay aligned.
 func truncate(value string, max int) string {
-	if len(value) <= max {
+	runes := []rune(value)
+	if len(runes) <= max {
 		return value
 	}
 	if max <= 1 {
-		return value[:max]
+		return string(runes[:max])
 	}
-	return value[:max-1] + "…"
+	return string(runes[:max-1]) + "…"
 }

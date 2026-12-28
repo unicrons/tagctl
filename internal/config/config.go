@@ -65,6 +65,9 @@ type AzureCost struct {
 // a domain prefix (example.com:project).
 var billingTablePattern = regexp.MustCompile(`^([a-z0-9.-]+:)?[a-z][a-z0-9-]{4,28}[a-z0-9]\.[A-Za-z0-9_]+\.[A-Za-z0-9_$-]+$`)
 
+// ValidAzureSubscription reports whether an Azure subscription id is a GUID.
+func ValidAzureSubscription(id string) bool { return azureSubscriptionPattern.MatchString(id) }
+
 // ValidBillingTable reports whether a Cloud Billing export table is written
 // as project.dataset.table.
 func ValidBillingTable(table string) bool { return billingTablePattern.MatchString(table) }

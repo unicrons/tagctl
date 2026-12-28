@@ -9,7 +9,10 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
+	"time"
 
 	"google.golang.org/api/googleapi"
 )
@@ -44,12 +47,61 @@ func (r restLabels) url(kind assetKind, name string) (string, error) {
 	}
 	base := kind.Base
 	if location := locationOf(path); kind.RegionalBase != "" && location != "" && location != "global" {
+		// The location becomes part of the host name: only a DNS label.
+		if !locationPattern.MatchString(location) {
+			return "", fmt.Errorf("invalid id %q: location %q is not a GCP location", name, location)
+		}
 		base = strings.ReplaceAll(kind.RegionalBase, "{location}", location)
 	}
 	if base == "" {
 		return "", fmt.Errorf("invalid id %q: %s needs a regional location", name, kind.Type)
 	}
-	return r.rewrite(base + path), nil
+	target := base + path
+	if err := checkGoogleURL(target); err != nil {
+		return "", fmt.Errorf("invalid id %q: %w", name, err)
+	}
+	return r.rewrite(target), nil
+}
+
+// locationPattern is a GCP region, zone or multi-region: a DNS label.
+var locationPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// checkGoogleURL refuses a URL that is not https on a Google API host, the
+// only hosts the label writer sends its access token to.
+func checkGoogleURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" || u.User != nil || u.Port() != "" || u.RawQuery != "" || u.Fragment != "" ||
+		!strings.HasSuffix(u.Hostname(), ".googleapis.com") {
+		return fmt.Errorf("%s is not a Google API URL", raw)
+	}
+	return nil
+}
+
+// requestTimeout bounds one label API call, so a stalled endpoint cannot hang
+// apply; a Compute Engine operation wait is bounded by operationTimeout.
+const requestTimeout = 3 * time.Minute
+
+// googleOnlyClient makes an authorised client refuse any request that is not
+// https to a Google API host, so its token never leaves Google, and bounds
+// each request.
+func googleOnlyClient(c *http.Client) *http.Client {
+	next := c.Transport
+	if next == nil {
+		next = http.DefaultTransport
+	}
+	return &http.Client{Transport: googleOnly{next: next}, Timeout: requestTimeout}
+}
+
+type googleOnly struct{ next http.RoundTripper }
+
+func (g googleOnly) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != "https" || !strings.HasSuffix(req.URL.Hostname(), ".googleapis.com") {
+		return nil, fmt.Errorf("refusing to send credentials to %s://%s", req.URL.Scheme, req.URL.Host)
+	}
+	return g.next.RoundTrip(req)
 }
 
 // locationOf is the location segment of projects/p/locations/<location>/...

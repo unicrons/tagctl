@@ -108,6 +108,11 @@ source:
    binary into the runner's temporary directory. `<version>` is the `version`
    input, or the ref after `unicrons/tagctl@` when the input is empty.
 
+tagctl runs between `::stop-commands::` and a random token, so a tag value or
+an error message from a scanned account that starts with `::` cannot issue a
+workflow command (`::add-mask::`, `::error::`, …); tagctl also neutralises
+such lines in what it prints.
+
 The binary is not added to `PATH`. Call the action again for each tagctl
 command a job needs; the second call reuses Go's build cache.
 

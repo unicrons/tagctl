@@ -82,8 +82,14 @@ func TestCheckAccess_AllAllowed(t *testing.T) {
 		if len(in.ActionNames) > maxSimulatedActions {
 			t.Errorf("one call simulates %d actions", len(in.ActionNames))
 		}
-		if len(in.ResourceArns) != 0 {
-			t.Errorf("scan actions are unscoped, got resources %v", in.ResourceArns)
+		// apigateway:GET is the one scan action scoped, to the API listings:
+		// on "*" it would also read API key values.
+		scoped := slices.Equal(in.ActionNames, []string{"apigateway:GET"})
+		if len(in.ResourceArns) != 0 && !scoped {
+			t.Errorf("scan actions %v are unscoped, got resources %v", in.ActionNames, in.ResourceArns)
+		}
+		if scoped && !slices.Equal(in.ResourceArns, []string{"arn:aws:apigateway:*::/restapis", "arn:aws:apigateway:*::/apis"}) {
+			t.Errorf("apigateway:GET simulated on %v, want the API listings", in.ResourceArns)
 		}
 	}
 }

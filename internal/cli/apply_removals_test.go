@@ -52,7 +52,7 @@ func TestApply_SkipsRemovalsWithoutAllowRemovals(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		"[1/1] aws_instance.i-1 (environment: prod)",
+		"[1/1] aws_instance arn:aws:ec2:us-east-1:123456789012:instance/i-1 (environment: prod)",
 		"Applied successfully: 1 changes",
 		"Errors: 0",
 		"Skipped: 2 removal(s), no tag was removed. Run again with --allow-removals to perform them.",

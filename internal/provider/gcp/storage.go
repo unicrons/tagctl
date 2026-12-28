@@ -3,6 +3,7 @@ package gcp
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	storage "google.golang.org/api/storage/v1"
@@ -15,6 +16,8 @@ type bucket struct {
 	Labels         map[string]string
 	Metageneration int64
 	Created        string
+	// ProjectNumber is the number of the project that owns the bucket.
+	ProjectNumber string
 }
 
 // storageAPI is the Cloud Storage API the provider uses; restStorage
@@ -72,5 +75,6 @@ func fromBucket(b *storage.Bucket) bucket {
 		Labels:         b.Labels,
 		Metageneration: b.Metageneration,
 		Created:        b.TimeCreated,
+		ProjectNumber:  strconv.FormatUint(b.ProjectNumber, 10),
 	}
 }

@@ -317,6 +317,7 @@ func TestTagResource_OtherTypes(t *testing.T) {
 	p, c, s := testProvider()
 	labels := &fakeLabels{}
 	p.labels = labels
+	p.projectNumber = func() (string, error) { return "123456", nil }
 	ctx := context.Background()
 
 	topic := "//pubsub.googleapis.com/projects/my-project/topics/orders"
@@ -397,3 +398,81 @@ func TestRestLabels_ReplaceKeepsTheResource(t *testing.T) {
 		t.Errorf("setLabelsAt = %s", raw)
 	}
 }
+
+func TestTagResource_RefusesIDsAPlanCouldCraft(t *testing.T) {
+	p, c, s := testProvider()
+	labels := &fakeLabels{}
+	p.labels = labels
+	p.projectNumber = func() (string, error) { return "123456", nil }
+	ctx := context.Background()
+
+	for _, tc := range []struct {
+		id, resType, want string
+	}{
+		{"//secretmanager.googleapis.com/projects/my-project/locations/evil.example#/secrets/x", "google_secret_manager_secret", "character"},
+		{"//secretmanager.googleapis.com/projects/my-project/locations/evil.example/secrets/x", "google_secret_manager_secret", "not a GCP location"},
+		{"//aiplatform.googleapis.com/projects/my-project/locations/x@evil.example/endpoints/e", "google_vertex_ai_endpoint", "character"},
+		{"//pubsub.googleapis.com/projects/my-project/topics/../../projects/other/topics/t", "google_pubsub_topic", ".. path segment"},
+		{"//pubsub.googleapis.com/projects/my-project/topics/a%2Fb", "google_pubsub_topic", "character"},
+		{"//pubsub.evil.example/projects/my-project/topics/t", "google_pubsub_topic", "not a Google API"},
+		{"//pubsub.googleapis.com/projects/999999/topics/t", "google_pubsub_topic", "not in project my-project"},
+		{"//cloudresourcemanager.googleapis.com/projects/999999", "google_project", "not in project my-project"},
+		{"//pubsub.googleapis.com/topics/t", "google_pubsub_topic", "want a resource under projects/my-project"},
+		{"//compute.googleapis.com/projects/other-project/zones/europe-west1-b/instances/web-1", ResourceTypeInstance, "not in project my-project"},
+	} {
+		err := p.TagResource(ctx, typesResource(tc.id, tc.resType), map[string]string{"owner": "web"})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("TagResource(%s) = %v, want an error containing %q", tc.id, err, tc.want)
+		}
+	}
+	if len(labels.updates)+len(c.sets)+len(s.patches) != 0 {
+		t.Errorf("a refused id was written: %v %v %v", labels.updates, c.sets, s.patches)
+	}
+}
+
+func TestTagResource_RefusesABucketOfAnotherProject(t *testing.T) {
+	p, _, s := testProvider()
+	p.projectNumber = func() (string, error) { return "123456", nil }
+	s.buckets[0].ProjectNumber = "999"
+	err := p.TagResource(context.Background(), typesResource(bucketID(s.buckets[0].Name), ResourceTypeBucket), map[string]string{"owner": "web"})
+	if err == nil || !strings.Contains(err.Error(), "not in project my-project") || len(s.patches) != 0 {
+		t.Errorf("TagResource(bucket of another project) = %v, patches %v", err, s.patches)
+	}
+}
+
+func TestRESTLabelsURL_StaysOnGoogleHosts(t *testing.T) {
+	kind, _ := kindOfType("google_secret_manager_secret")
+	got, err := restLabels{}.url(kind, "//secretmanager.googleapis.com/projects/p/locations/europe-west1/secrets/s")
+	if err != nil || got != "https://secretmanager.europe-west1.rep.googleapis.com/v1/projects/p/locations/europe-west1/secrets/s" {
+		t.Errorf("url = %q, %v", got, err)
+	}
+	if _, err = (restLabels{}).url(kind, "//secretmanager.googleapis.com/projects/p/locations/a.b/secrets/s"); err == nil {
+		t.Error("a location with a dot was accepted")
+	}
+}
+
+func TestGoogleOnlyClient(t *testing.T) {
+	var sent []string
+	c := googleOnlyClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		sent = append(sent, r.URL.Host)
+		return &http.Response{StatusCode: 200, Body: http.NoBody, Request: r}, nil
+	})})
+	for _, u := range []string{"https://evil.example/x", "http://pubsub.googleapis.com/x", "https://googleapis.com.evil.example/x"} {
+		if resp, err := c.Get(u); err == nil {
+			_ = resp.Body.Close()
+			t.Errorf("GET %s was sent", u)
+		}
+	}
+	resp, err := c.Get("https://pubsub.googleapis.com/v1/x")
+	if err != nil {
+		t.Fatalf("GET to a Google API = %v", err)
+	}
+	_ = resp.Body.Close()
+	if len(sent) != 1 || sent[0] != "pubsub.googleapis.com" || c.Timeout == 0 {
+		t.Errorf("sent = %v, timeout %v", sent, c.Timeout)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -125,7 +125,7 @@ func TestApplyTags_AnnotationForValuesLabelsCannotHold(t *testing.T) {
 func TestApplyTags_AnnotationsOnSecrets(t *testing.T) {
 	ctx := context.Background()
 	metadataClient := fakeMetadata(t, secretMetadata(applyNamespace, applyName, map[string]string{"app": "api"}))
-	p := NewWithClients(fake.NewSimpleClientset(), metadataClient, config.KubernetesCluster{Name: "prod", Annotations: true})
+	p := NewWithClients(fake.NewSimpleClientset(), metadataClient, config.KubernetesCluster{Name: "prod", Annotations: true, ResourceTypes: config.KubernetesResourceTypes})
 
 	if err := p.ApplyTags(ctx, "k8s_secret/payments/api", map[string]string{"owner": ownerEmail}); err != nil {
 		t.Fatalf("ApplyTags() error = %v", err)

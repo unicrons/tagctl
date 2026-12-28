@@ -64,6 +64,11 @@ is the namespace (empty for namespaces themselves). Its ID is `<type>/<namespace
   one. See [Removing Tags](/rules#removing-tags).
 - **`rules.inherit` has no Kubernetes relation.** A pod does not inherit from its Deployment or
   namespace; the [relations](/rules#inheritance-rules) are all AWS ones.
+- **`apply` writes only where `scan` looks.** A change for a type outside the cluster's
+  `resource_types`, or in a namespace outside its `namespaces`, is refused, as is a key under
+  `kubernetes.io/` or `k8s.io/` (or a subdomain of them): those prefixes are reserved for
+  Kubernetes and some of them drive the control plane, such as
+  `pod-security.kubernetes.io/enforce` on a namespace. `app.kubernetes.io/` labels are allowed.
 - **`--region` is AWS-only.** Filter a cluster with `namespaces` and `resource_types`.
 - **`tagctl cost` is AWS-only.**
 
@@ -231,6 +236,13 @@ clouds:
   kubernetes:
     - name: my-cluster
 ```
+
+<Warning>
+  A kubeconfig can name an `exec` plugin, a command run to get credentials (EKS and GKE use
+  one). tagctl runs it as kubectl would, so a `kubeconfig:` path in a `tagctl.yaml` you did not
+  write runs a command of its author's choosing. tagctl logs the command when the configured
+  kubeconfig has one; check it before running a config from a repository you do not trust.
+</Warning>
 
 ### Using Specific Context
 

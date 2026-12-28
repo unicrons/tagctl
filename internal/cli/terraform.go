@@ -114,6 +114,14 @@ func runTerraform(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("failed to load policy: %w", err)
 	}
+	// Without a policy every resource passes: a gate run from the wrong
+	// directory, or after the config was moved, would then go green.
+	if len(cfg.Policy.Required)+len(cfg.Policy.Optional)+len(cfg.Policy.Forbidden) == 0 {
+		if viper.ConfigFileUsed() == "" {
+			return fmt.Errorf("no tag policy: no config file found; pass --config or run from the directory with tagctl.yaml")
+		}
+		return fmt.Errorf("no tag policy in %s: define policy.required, policy.optional or policy.forbidden", printable(viper.ConfigFileUsed()))
+	}
 
 	evaluator, err := engine.NewEvaluator(cfg.Policy)
 	if err != nil {

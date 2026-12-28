@@ -801,7 +801,7 @@ func TestApplyTags_PatchesSecretThroughMetadataClient(t *testing.T) {
 	ctx := context.Background()
 	clientset := fake.NewSimpleClientset()
 	metadataClient := fakeMetadata(t, secretMetadata("default", "db-credentials", nil))
-	p := NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster"})
+	p := NewWithClients(clientset, metadataClient, config.KubernetesCluster{Name: "test-cluster", ResourceTypes: config.KubernetesResourceTypes})
 
 	if err := p.ApplyTags(ctx, "k8s_secret/default/db-credentials", map[string]string{"owner": "platform"}); err != nil {
 		t.Fatalf("ApplyTags() error = %v", err)

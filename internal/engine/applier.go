@@ -68,12 +68,22 @@ func providerKey(name, account string) string {
 // NewApplier creates a new Applier with the given providers.
 func NewApplier(providers []provider.Provider) *RealApplier {
 	providerMap := make(map[string]provider.Provider)
+	count := map[string]int{}
 	for _, p := range providers {
+		count[p.Name()]++
 		if _, seen := providerMap[p.Name()]; !seen {
 			providerMap[p.Name()] = p
 		}
 		if acc, ok := p.(accountProvider); ok {
 			providerMap[providerKey(p.Name(), acc.AccountID())] = p
+		}
+	}
+	// A change without an account goes to the provider of that name only
+	// when there is one: with several, picking one would write through the
+	// credentials of an account the change may not belong to.
+	for name, n := range count {
+		if n > 1 {
+			delete(providerMap, name)
 		}
 	}
 

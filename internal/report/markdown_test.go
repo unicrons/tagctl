@@ -79,16 +79,16 @@ func TestWriteMarkdown_Summary(t *testing.T) {
 	}
 
 	wantTags := [][]string{
-		{tagEnv, "optional", "0.0%", "1", "0", "1"},
-		{tagOwner, "required", "50.0%", "2", "2", "0"},
+		{"`" + tagEnv + "`", "optional", "0.0%", "1", "0", "1"},
+		{"`" + tagOwner + "`", "required", "50.0%", "2", "2", "0"},
 	}
 	if rows := tableRows(t, got, "Tags"); fmt.Sprint(rows) != fmt.Sprint(wantTags) {
 		t.Errorf("tag rows = %v, want %v (worst first)", rows, wantTags)
 	}
 
 	wantTypes := [][]string{
-		{`aws\_instance`, "2", "3"},
-		{`aws\_s3\_bucket`, "1", "1"},
+		{"`aws_instance`", "2", "3"},
+		{"`aws_s3_bucket`", "1", "1"},
 	}
 	if rows := tableRows(t, got, "Top failing resource types"); fmt.Sprint(rows) != fmt.Sprint(wantTypes) {
 		t.Errorf("type rows = %v, want %v", rows, wantTypes)
@@ -98,7 +98,7 @@ func TestWriteMarkdown_Summary(t *testing.T) {
 	if len(findings) != 4 {
 		t.Fatalf("got %d failed finding rows, want 4:\n%s", len(findings), got)
 	}
-	wantLast := []string{"aws/111/us-east-1/b-1", `aws\_s3\_bucket`, tagEnv, `invalid\_value: Prod`}
+	wantLast := []string{"`aws/111/us-east-1/b-1`", "`aws_s3_bucket`", "`" + tagEnv + "`", "`invalid_value: Prod`"}
 	if fmt.Sprint(findings[3]) != fmt.Sprint(wantLast) {
 		t.Errorf("last finding row = %v, want %v", findings[3], wantLast)
 	}
@@ -113,7 +113,7 @@ func TestWriteMarkdown_CountsFailingResourcesByIdentity(t *testing.T) {
 
 	got := renderMarkdown(t, scanOf(east, west, eastAgain), MarkdownOptions{})
 
-	want := [][]string{{`aws\_cloudwatch\_log\_group`, "2", "3"}}
+	want := [][]string{{"`aws_cloudwatch_log_group`", "2", "3"}}
 	if rows := tableRows(t, got, "Top failing resource types"); fmt.Sprint(rows) != fmt.Sprint(want) {
 		t.Errorf("type rows = %v, want %v: the same name in two regions is two resources", rows, want)
 	}
@@ -129,7 +129,7 @@ func TestWriteMarkdown_LimitsTheTables(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {
 		got := renderMarkdown(t, scan, MarkdownOptions{})
 
-		if rows := tableRows(t, got, "Failed findings"); len(rows) != 25 || rows[0][0] != "aws/111/us-east-1/r-00" {
+		if rows := tableRows(t, got, "Failed findings"); len(rows) != 25 || rows[0][0] != "`aws/111/us-east-1/r-00`" {
 			t.Errorf("got %d finding rows starting at %v, want the first 25", len(rows), rows[0])
 		}
 		if rows := tableRows(t, got, "Top failing resource types"); len(rows) != 10 {
@@ -191,7 +191,7 @@ func TestWriteMarkdown_ReadsFailuresFromLegacyViolations(t *testing.T) {
 
 	got := renderMarkdown(t, scan, MarkdownOptions{})
 
-	if rows := tableRows(t, got, "Failed findings"); len(rows) != 1 || rows[0][3] != "missing" {
+	if rows := tableRows(t, got, "Failed findings"); len(rows) != 1 || rows[0][3] != "`missing`" {
 		t.Errorf("finding rows = %v, want the legacy violation", rows)
 	}
 }
@@ -229,13 +229,15 @@ func TestWriteMarkdown_HostileValuesCannotBreakTheTable(t *testing.T) {
 	if len(findings) != 1 {
 		t.Fatalf("hostile finding rendered as %d rows:\n%s", len(findings), got)
 	}
-	wantReason := `invalid\_value: \<img src=x\> \| \[link\](http://x) \*\*bold\*\* \[31mred &amp;amp; \~\~s\~\~ back\\slash`
+	// Values from the accounts are code spans: nothing inside is Markdown,
+	// HTML, a mention or a link, and a pipe stays escaped.
+	wantReason := "`invalid_value: <img src=x> \\| [link](http://x) **bold** [31mred &amp; ~~s~~ back\\slash`"
 	row := strings.Join(findings[0], " | ")
 	if !strings.HasSuffix(row, wantReason) {
 		t.Errorf("reason cell = %q, want suffix %q", row, wantReason)
 	}
-	if !strings.HasPrefix(row, "aws/111/id\\|with\\`pipes\\` and  newlines | ") {
-		t.Errorf("resource cell not escaped: %q", row)
+	if !strings.HasPrefix(row, "``aws/111/id\\|with`pipes` and  newlines`` | ") {
+		t.Errorf("resource cell not fenced: %q", row)
 	}
 	if !strings.Contains(got, "<sub>tagctl 1\\|0\\`") {
 		t.Errorf("version not escaped:\n%s", got)
@@ -289,5 +291,34 @@ func TestWriteMarkdown_TagsShowTheirScope(t *testing.T) {
 	rows := tableRows(t, renderMarkdown(t, scan, MarkdownOptions{}), "Tags")
 	if len(rows) != 1 || rows[0][1] != `required on class:object\_storage, aws\_efs\_\*` {
 		t.Errorf("tag rows = %q, want the scope in the policy cell", rows)
+	}
+}
+
+func TestMarkdownCode(t *testing.T) {
+	for value, want := range map[string]string{
+		"owner":                 "`owner`",
+		"@acme/security-team":   "`@acme/security-team`",
+		"https://phish.example": "`https://phish.example`",
+		"org/repo#12":           "`org/repo#12`",
+		"a`b":                   "``a`b``",
+		"`x`":                   "`` `x` ``",
+		"a|b":                   "`a\\|b`",
+		"a\\|b":                 "`a\\\\\\|b`",
+		"line\nbreak\u202e":     "`line break`",
+		"":                      "",
+		"\t":                    "",
+	} {
+		if got := markdownCode(value); got != want {
+			t.Errorf("markdownCode(%q) = %q, want %q", value, got, want)
+		}
+	}
+}
+
+func TestWriteMarkdown_ValuesCannotMentionOrLink(t *testing.T) {
+	f := failed("i-1", "aws_instance", "111", tagOwner, types.ReasonInvalidValue)
+	f.Actual = "@acme/security-team see https://phish.example #12"
+	got := renderMarkdown(t, scanOf(f), MarkdownOptions{})
+	if !strings.Contains(got, "`invalid_value: @acme/security-team see https://phish.example #12`") {
+		t.Errorf("the value is not in a code span:\n%s", got)
 	}
 }

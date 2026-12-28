@@ -539,7 +539,34 @@ func (p *Provider) ApplyTags(ctx context.Context, resourceID string, tags map[st
 // TagResource applies tags to a resource, addressed by its taggingIdentifier
 // in the region it records.
 func (p *Provider) TagResource(ctx context.Context, resource types.Resource, tags map[string]string) error {
+	if err := p.checkTarget(resource); err != nil {
+		return provider.NewProviderError(providerName, "tag_resource", resource.Identity(), err)
+	}
 	return p.applyTagsInRegion(ctx, taggingIdentifier(resource), resource.Region, tags)
+}
+
+// checkTarget refuses a resource the scan of this account could not have
+// listed, so a plan cannot write somewhere the scan did not look: an ARN of
+// another account or partition, or an EC2-family resource whose ID and ARN
+// name different resources (the ID is tagged, the ARN untagged).
+func (p *Provider) checkTarget(resource types.Resource) error {
+	if resource.ARN == "" {
+		return nil
+	}
+	parsed, err := arn.Parse(resource.ARN)
+	if err != nil {
+		return fmt.Errorf("invalid ARN %q: %w", resource.ARN, err)
+	}
+	if parsed.AccountID != "" && p.accountID != "" && parsed.AccountID != p.accountID {
+		return fmt.Errorf("%s is not in account %s", resource.ARN, p.accountID)
+	}
+	if partition := p.partitionID(); parsed.Partition != partition {
+		return fmt.Errorf("%s is not in partition %s", resource.ARN, partition)
+	}
+	if idAddressedTypes[resource.Type] && resource.ID != "" && nameFromARN(resource.ARN) != resource.ID {
+		return fmt.Errorf("id %s and ARN %s name different resources", resource.ID, resource.ARN)
+	}
+	return nil
 }
 
 // idAddressedTypes lists the resource types whose tagging API takes the bare

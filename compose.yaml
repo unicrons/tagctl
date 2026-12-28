@@ -4,7 +4,8 @@ services:
       context: .
       dockerfile: docs/Dockerfile
     ports:
-      - "3000:3000"
+      # Loopback only: the dev server serves the bind-mounted docs.
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./docs:/docs
     init: true

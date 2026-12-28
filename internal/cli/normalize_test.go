@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
 
 	"github.com/unicrons/tagctl/internal/config"
 	"github.com/unicrons/tagctl/internal/engine"
@@ -298,5 +300,16 @@ func TestPluralResources(t *testing.T) {
 		if got := pluralResources(n); got != "resources" {
 			t.Errorf("pluralResources(%d) = %q, want resources", n, got)
 		}
+	}
+}
+
+func TestNormalizeOptions_FailsOnAConfigThatDoesNotLoad(t *testing.T) {
+	path := writeFixture(t, t.TempDir(), "tagctl.yaml", "policy:\n  requird:\n    - name: owner\n")
+	useConfigFile(t, path)
+	if err := viper.ReadInConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := normalizeOptionsFrom(normalizeCmd); err == nil || !strings.Contains(err.Error(), "failed to load") {
+		t.Errorf("normalizeOptionsFrom() = %v, want the config error", err)
 	}
 }

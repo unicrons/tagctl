@@ -1639,6 +1639,10 @@ tagctl terraform --state state.json
 
 `--plan` and `--state` are mutually exclusive.
 
+`terraform` fails when no config file is found or its policy defines no
+`required`, `optional` or `forbidden` tag: without a policy every resource
+passes, and a gate run from the wrong directory would go green.
+
 All the [CI gate flags](#ci-gates) work here too, so a plan can fail a pull
 request and annotate it with SARIF.
 

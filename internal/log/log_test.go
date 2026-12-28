@@ -2,6 +2,7 @@ package log
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -84,7 +85,8 @@ func TestWrite_NeutralisesControlCharacters(t *testing.T) {
 
 	Error("skipped %s:\n\tsecond line", "bucket\x1b[2J\x07\r")
 
-	want := "[ERROR] skipped bucket?[2J??:\n\tsecond line\n"
+	// A line break in an argument is a space; only the format breaks lines.
+	want := "[ERROR] skipped bucket?[2J? :\n\tsecond line\n"
 	if got := buf.String(); !strings.HasSuffix(got, want) {
 		t.Errorf("got %q, want it to end with %q", got, want)
 	}
@@ -207,5 +209,32 @@ func TestLineHolderWrapsEachLine(t *testing.T) {
 	Info("after")
 	if h.calls != 1 {
 		t.Error("Suspend called after holder was released")
+	}
+}
+
+func TestWrite_ArgumentsCannotForgeLines(t *testing.T) {
+	buf := capture(t, LevelError)
+
+	Error("value %s, error %v", "x\n[ERROR] forged\n::error::forged", errors.New("a\r\n::warning::b"))
+
+	got := buf.String()
+	if strings.Count(got, "\n") != 1 || strings.Contains(got, "\n::") {
+		t.Errorf("an argument broke the line: %q", got)
+	}
+}
+
+func TestPrintable(t *testing.T) {
+	for in, want := range map[string]string{
+		"owner":                     "owner",
+		"a\u202eb\u200bc\u2066d":    "a?b?c?d",
+		"::error::x":                "?:error::x",
+		"  ::add-mask::x":           "  ?:add-mask::x",
+		"ok\n::stop-commands::t\nz": "ok\n?:stop-commands::t\nz",
+		"a::b":                      "a::b",
+		"tab\tand\nline":            "tab\tand\nline",
+	} {
+		if got := Printable(in); got != want {
+			t.Errorf("Printable(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
