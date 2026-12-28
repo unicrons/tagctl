@@ -177,10 +177,12 @@ type of `catalog` (`catalog.go`: Cloud Asset Inventory type → Terraform type)
 with one `searchAllResources` per project (`assetAPI`, `restAssets`, faked by
 `fakeAssets`); ids are full resource names (`//compute.googleapis.com/...`).
 When the search fails it falls back to `listDirect` and the error makes the
-scan partial. Each catalog entry also says how its labels are written
+scan partial; a 400 (a type the search does not offer) makes `restAssets`
+search type by type and leave the refused types out. Each catalog entry also says how its labels are written
 (`writeStyle`: compute setLabels, bucket, `updateMask=labels`, wrapped
 Pub/Sub/Spanner patch, BigQuery/Cloud SQL merge patch with nulls, GKE
-setResourceLabels) and its get/update permissions, from which
+setResourceLabels, Cloud DNS mask-less patch; `Labels`/`Mask` cover
+`userLabels`, `Regional` puts the location before the host for Vertex AI) and its get/update permissions, from which
 `applyPermissions` and the access impact are derived. Types other than
 instances, disks and buckets are written by `restLabels` (`writer.go`, raw REST
 with the token source's HTTP client; tests point `endpoint` at an `httptest`
@@ -213,6 +215,16 @@ organization, `applyGCPOrganizationFlags` takes the GCP flags and
 `applyGCPFlags` is skipped. `scanPermissions`/`applyPermissions` must
 equal the custom roles in `permissions/gcp/`
 (`TestPermissionRoles_CoverProvider`). The CLI seam is `newGCPProvider`.
+
+## Cross-cloud equivalence
+
+`internal/equivalence` maps every AWS type of `docs/providers/aws.mdx` to its
+GCP and Azure counterparts (`Entries`). Its tests check that each AWS type
+appears once, that every counterpart with a `Type` is in `gcp.ResourceTypes()`
+or `azure.NamedTypes()`, and that `docs/providers/equivalence.mdx` matches
+`Markdown()`: after changing either side run
+`go test ./internal/equivalence -update`. A new AWS, GCP or Azure type usually
+needs an entry update here.
 
 ## Azure Provider
 

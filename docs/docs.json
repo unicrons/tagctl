@@ -37,7 +37,8 @@
               "providers/aws",
               "providers/azure",
               "providers/gcp",
-              "providers/kubernetes"
+              "providers/kubernetes",
+              "providers/equivalence"
             ]
           },
           {

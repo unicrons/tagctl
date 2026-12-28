@@ -8,7 +8,7 @@ icon: 'google'
 the tags: tagctl reads a resource's `labels` and `apply` writes them back.
 
 <Note>
-  The GCP provider is new. `scan` and `apply` cover the 39 labelled resource types below. See
+  The GCP provider is new. `scan` and `apply` cover the 55 labelled resource types below. See
   [provider status](/development#provider-status).
 </Note>
 
@@ -20,14 +20,19 @@ named as in the Terraform `google` provider, so a policy and a Terraform plan
 (`tagctl plan --from-terraform`) speak about the same resources. Plans from the `google` and
 `google-beta` providers are reported under the provider `gcp`.
 
+For the AWS type each of these stands in for, and the AWS services with no GCP counterpart that
+holds labels, see [Cross-cloud equivalence](/providers/equivalence).
+
 | Service | Types |
 |---|---|
 | Compute Engine | `google_compute_instance`, `google_compute_disk` (zonal and regional), `google_compute_image`, `google_compute_snapshot`, `google_compute_address`, `google_compute_global_address`, `google_compute_forwarding_rule`, `google_compute_global_forwarding_rule`, `google_compute_vpn_tunnel`, `google_compute_ha_vpn_gateway`, `google_compute_external_vpn_gateway`, `google_compute_interconnect`, `google_compute_interconnect_attachment`, `google_compute_security_policy` |
-| Storage and databases | `google_storage_bucket`, `google_sql_database_instance`, `google_spanner_instance`, `google_bigtable_instance`, `google_alloydb_cluster`, `google_alloydb_instance`, `google_redis_instance`, `google_memcache_instance`, `google_filestore_instance` |
-| Data and analytics | `google_bigquery_dataset`, `google_bigquery_table`, `google_dataproc_cluster`, `google_composer_environment`, `google_data_fusion_instance` |
-| Containers and serverless | `google_container_cluster`, `google_cloudfunctions2_function`, `google_artifact_registry_repository`, `google_workflows_workflow`, `google_eventarc_trigger` |
+| Networking and delivery | `google_dns_managed_zone`, `google_api_gateway_api`, `google_api_gateway_gateway`, `google_clouddeploy_delivery_pipeline` |
+| Storage and databases | `google_storage_bucket`, `google_sql_database_instance`, `google_spanner_instance`, `google_bigtable_instance`, `google_alloydb_cluster`, `google_alloydb_instance`, `google_redis_instance`, `google_memcache_instance`, `google_filestore_instance`, `google_netapp_storage_pool`, `google_netapp_volume`, `google_backup_dr_backup_vault`, `google_database_migration_service_migration_job` |
+| Data and analytics | `google_bigquery_dataset`, `google_bigquery_table`, `google_dataproc_cluster`, `google_composer_environment`, `google_data_fusion_instance`, `google_managed_kafka_cluster`, `google_datastream_stream`, `google_vertex_ai_endpoint`, `google_workbench_instance` |
+| Containers and serverless | `google_container_cluster`, `google_cloudfunctions2_function`, `google_cloud_run_v2_service`, `google_artifact_registry_repository`, `google_workflows_workflow`, `google_eventarc_trigger` |
 | Messaging | `google_pubsub_topic`, `google_pubsub_subscription` |
-| Security | `google_secret_manager_secret`, `google_kms_crypto_key`, `google_certificate_manager_certificate` |
+| Operations | `google_monitoring_alert_policy` |
+| Security | `google_secret_manager_secret`, `google_kms_crypto_key`, `google_certificate_manager_certificate`, `google_privateca_ca_pool`, `google_privateca_certificate_authority` |
 | Projects | `google_project` (the project's own labels) |
 
 In reports, the **account** of a resource is its project id, its **region** its location as Cloud
@@ -51,6 +56,10 @@ With user credentials, the API is billed to the quota project of the gcloud logi
 When the search fails (the API disabled, the permission missing), tagctl lists Compute Engine
 instances and disks and Cloud Storage buckets with their own APIs instead, says why in the error,
 and the scan is partial (exit 2, or 0 with `--allow-partial`).
+
+A type the search does not offer in an organization (a service not available there, or a type
+Google retires) does not break the scan: tagctl searches type by type, leaves that one out and
+logs which.
 
 The inventory is updated within minutes of a change, so a resource created or relabelled just
 before a scan can be missing or show its old labels.
@@ -226,6 +235,9 @@ labels would not change. How it writes depends on the service:
 | BigQuery datasets and tables | patch of the changed labels, `null` for a removed one | rejected: the etag is sent as `If-Match` |
 | Cloud SQL instances | patch of `settings.userLabels`, changed labels and `null` for a removed one | other labels kept |
 | Pub/Sub, Spanner | patch with the whole map and a `labels` mask | last writer wins |
+| Cloud DNS managed zones | patch with the whole map (the patch is partial, with no mask) | last writer wins |
+| Cloud Monitoring alert policies | `PATCH …?updateMask=userLabels` with the whole map | last writer wins |
+| Vertex AI endpoints | `PATCH …?updateMask=labels` on the regional host (`europe-west4-aiplatform.googleapis.com`) | last writer wins |
 | Every other type | `PATCH …?updateMask=labels` with the whole map | last writer wins |
 
 A rejected write fails with `Error 412` (or `409`) instead of losing that change; run `scan` and
