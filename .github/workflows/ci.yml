@@ -243,7 +243,15 @@ jobs:
         run: go run github.com/securego/gosec/v2/cmd/gosec@v2.29.0 -exclude=G104 ./...
 
       - name: Run govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+        # go run compiles govulncheck in the same process tree that then loads
+        # the Azure and GCP SDKs for call-graph analysis, which took more
+        # memory than the runner has. Installing it first and a soft memory
+        # limit keep the analysis at about 5 GB.
+        env:
+          GOMEMLIMIT: 6GiB
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
 
   docs:
     name: Docs

@@ -121,6 +121,30 @@ func TestRestLabels_Styles(t *testing.T) {
 			wantBody: `{"labelFingerprint":"fp","resourceLabels":{"owner":"web"}}`,
 		},
 		{
+			name: "dns patches without a mask", tfType: "google_dns_managed_zone", id: "//dns.googleapis.com/projects/p/managedZones/corp",
+			getPath: "/dns/v1/projects/p/managedZones/corp", getBody: `{"name":"corp","labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/dns/v1/projects/p/managedZones/corp",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "alert policies keep user labels", tfType: "google_monitoring_alert_policy", id: "//monitoring.googleapis.com/projects/p/alertPolicies/123",
+			getPath: "/v3/projects/p/alertPolicies/123", getBody: `{"userLabels":{"tmp":"1","env":"prod"}}`,
+			wantMethod: "PATCH", wantPath: "/v3/projects/p/alertPolicies/123", wantQuery: "updateMask=userLabels",
+			wantBody: `{"userLabels":{"env":"prod","owner":"web"}}`,
+		},
+		{
+			name: "cloud run services", tfType: "google_cloud_run_v2_service", id: "//run.googleapis.com/projects/p/locations/europe-west1/services/api",
+			getPath: "/v2/projects/p/locations/europe-west1/services/api", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v2/projects/p/locations/europe-west1/services/api", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
+			name: "vertex endpoints", tfType: "google_vertex_ai_endpoint", id: "//aiplatform.googleapis.com/projects/p/locations/europe-west4/endpoints/42",
+			getPath: "/v1/projects/p/locations/europe-west4/endpoints/42", getBody: `{"labels":{"tmp":"1"}}`,
+			wantMethod: "PATCH", wantPath: "/v1/projects/p/locations/europe-west4/endpoints/42", wantQuery: "updateMask=labels",
+			wantBody: `{"labels":{"owner":"web"}}`,
+		},
+		{
 			name: "project labels", tfType: "google_project", id: "//cloudresourcemanager.googleapis.com/projects/123456",
 			getPath: "/v3/projects/123456", getBody: `{"labels":{}}`,
 			wantMethod: "PATCH", wantPath: "/v3/projects/123456", wantQuery: "updateMask=labels",
@@ -271,5 +295,20 @@ func TestTagResource_OtherTypes(t *testing.T) {
 	}
 	if err := p.TagResource(ctx, typesResource(topic, "google_pubsub_topic"), map[string]string{"Owner": "web"}); err == nil || len(labels.updates) != 3 {
 		t.Errorf("invalid label = %v, updates %v", err, labels.updates)
+	}
+}
+
+func TestRestLabels_RegionalHost(t *testing.T) {
+	api := restLabels{}
+	got, err := api.url(kind(t, "google_vertex_ai_endpoint"), "//aiplatform.googleapis.com/projects/p/locations/europe-west4/endpoints/42")
+	if err != nil || got != "https://europe-west4-aiplatform.googleapis.com/v1/projects/p/locations/europe-west4/endpoints/42" {
+		t.Errorf("url() = %q, %v", got, err)
+	}
+	if _, err = api.url(kind(t, "google_vertex_ai_endpoint"), "//aiplatform.googleapis.com/projects/p/locations/global/endpoints/42"); err == nil {
+		t.Error("a global Vertex AI endpoint has no regional host")
+	}
+	got, err = api.url(kind(t, "google_redis_instance"), "//redis.googleapis.com/projects/p/locations/europe-west1/instances/c")
+	if err != nil || got != "https://redis.googleapis.com/v1/projects/p/locations/europe-west1/instances/c" {
+		t.Errorf("url() = %q, %v", got, err)
 	}
 }
