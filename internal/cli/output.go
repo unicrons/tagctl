@@ -76,8 +76,12 @@ func outputScanTable(result *types.ScanResult, verbose bool) error {
 			tag := result.ByTag[name]
 			if tag.Required {
 				bar := renderProgressBar(tag.CompliancePct, 10)
+				name := printable(tag.Tag)
+				if scope := tag.Scope(); scope != "" {
+					name += " (" + printable(scope) + ")"
+				}
 				fmt.Fprintf(w, "  %s\t%d\t%d\t%d\t%.0f%% %s\n",
-					printable(tag.Tag), tag.Present, tag.Missing, tag.Invalid, tag.CompliancePct, bar)
+					name, tag.Present, tag.Missing, tag.Invalid, tag.CompliancePct, bar)
 			}
 		}
 		_ = w.Flush()

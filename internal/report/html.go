@@ -80,6 +80,10 @@ type HTMLTag struct {
 	Compliant int
 	Total     int
 	Pct       float64
+	// Scope lists the resource patterns the policy limits the tag to; empty
+	// when it applies to every resource.
+	Scope string
+	stats *types.TagStats
 }
 
 // HTMLMatrixRow is one resource type in the type-by-tag matrix.
@@ -96,6 +100,8 @@ type HTMLMatrixCell struct {
 	Total int
 	Pct   int
 	Level int
+	// NA marks a tag the policy does not check on this resource type.
+	NA bool
 }
 
 // HTMLFinding is one row of the findings table.
@@ -225,6 +231,8 @@ func htmlTags(scan *types.ScanResult, findings []types.Finding) []HTMLTag {
 			Compliant: stats.Present - stats.Invalid,
 			Total:     total,
 			Pct:       stats.CompliancePct,
+			Scope:     stats.Scope(),
+			stats:     stats,
 		})
 	}
 
@@ -299,6 +307,10 @@ func htmlMatrix(findings []types.Finding, tags []HTMLTag) []HTMLMatrixRow {
 			Cells:     make([]HTMLMatrixCell, 0, len(tags)),
 		}
 		for _, t := range tags {
+			if t.stats != nil && !t.stats.AppliesTo(resType) {
+				row.Cells = append(row.Cells, HTMLMatrixCell{NA: true})
+				continue
+			}
 			count := len(ts.byTag[t.Name])
 			pct := 0
 			if row.Resources > 0 {

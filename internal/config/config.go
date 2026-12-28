@@ -633,6 +633,15 @@ type ForbiddenTag struct {
 
 	// Pattern is a regex matching the forbidden values.
 	Pattern string `yaml:"pattern" mapstructure:"pattern"`
+
+	// Resources limits the tag to the resource types matching one of these
+	// patterns (type globs or class: patterns). Empty means every type.
+	Resources []string `yaml:"resources" mapstructure:"resources"`
+}
+
+// AppliesTo reports whether the forbidden tag is checked on a resource type.
+func (f ForbiddenTag) AppliesTo(resourceType string) bool {
+	return appliesTo(f.Resources, resourceType)
 }
 
 // Unconditional reports whether the key is forbidden whatever its value.
@@ -654,6 +663,36 @@ type TagRequirement struct {
 	// Pattern is a regex the value must match; when Values is also set the
 	// value must satisfy both.
 	Pattern string `yaml:"pattern" mapstructure:"pattern"`
+
+	// Resources limits the tag to the resource types matching one of these
+	// patterns (type globs or class: patterns). Empty means every type.
+	Resources []string `yaml:"resources" mapstructure:"resources"`
+}
+
+// AppliesTo reports whether the requirement is checked on a resource type.
+func (r TagRequirement) AppliesTo(resourceType string) bool {
+	return appliesTo(r.Resources, resourceType)
+}
+
+// appliesTo reports whether a resource type matches one of the patterns of a
+// policy tag; no pattern means every type.
+func appliesTo(patterns []string, resourceType string) bool {
+	return len(patterns) == 0 || slices.ContainsFunc(patterns, func(pattern string) bool {
+		return equivalence.MatchPattern(pattern, resourceType)
+	})
+}
+
+// validateResources checks the resource patterns of a policy tag.
+func validateResources(at string, patterns []string) error {
+	for i, pattern := range patterns {
+		if pattern == "" {
+			return fmt.Errorf("%s: resources[%d]: empty pattern", at, i)
+		}
+		if err := validateGlob(pattern); err != nil {
+			return fmt.Errorf("%s: resources[%d]: %w", at, i, err)
+		}
+	}
+	return nil
 }
 
 // RulesConfig defines auto-fix rules.
@@ -926,6 +965,9 @@ func (p PolicyConfig) validate() error {
 					return fmt.Errorf("%s: invalid pattern %q: %w", at, req.Pattern, err)
 				}
 			}
+			if err := validateResources(at, req.Resources); err != nil {
+				return err
+			}
 		}
 	}
 	return p.validateForbidden(definedAt)
@@ -951,6 +993,9 @@ func (p PolicyConfig) validateForbidden(definedAt map[string]string) error {
 			if _, err := regexp.Compile(tag.Pattern); err != nil {
 				return fmt.Errorf("%s: invalid pattern %q: %w", at, tag.Pattern, err)
 			}
+		}
+		if err := validateResources(at, tag.Resources); err != nil {
+			return err
 		}
 		if first, ok := definedAt[tag.Name]; ok && tag.Unconditional() {
 			return fmt.Errorf("%s: tag %q is defined at %s; forbid specific values or a pattern instead", at, tag.Name, first)

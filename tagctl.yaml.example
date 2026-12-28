@@ -108,6 +108,12 @@ policy:
       description: Team or person responsible
       pattern: "^.+@.+$"
 
+    # Limit a tag to some resources with type globs or classes
+    # (tagctl classes): here storage and databases on every cloud
+    # - name: data-classification
+    #   values: [public, internal, confidential]
+    #   resources: ["class:object_storage", "class:*_database"]
+
   # Optional tags - tracked but not required
   optional:
     - name: project

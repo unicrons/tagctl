@@ -244,7 +244,8 @@ Defines tag requirements for compliance.
 
 ### Required Tags
 
-Tags that **must** be present on all resources:
+Tags that **must** be present on every resource, or on the resources named in
+[`resources`](#limiting-a-tag-to-some-resources):
 
 ```yaml
 policy:
@@ -282,6 +283,13 @@ policy:
   on the same tag; the value must then satisfy both.
 </ParamField>
 
+<ParamField path="resources" type="string[]" default="every resource">
+  Check the tag only on resource types matching one of these patterns: type
+  globs (`aws_s3_*`) or [resource classes](/rules#resource-classes)
+  (`class:object_storage`). See
+  [Limiting a tag to some resources](#limiting-a-tag-to-some-resources).
+</ParamField>
+
 ### Optional Tags
 
 Tags that are tracked but not required:
@@ -300,6 +308,38 @@ does; a resource without the tag gets no finding for it. In the scan's `by_tag`
 statistics an optional tag counts only the resources that carry it: `missing`
 stays 0 and `compliance_percent` is the share of those values that are valid
 (100 when no resource carries the tag).
+
+### Limiting a tag to some resources
+
+`resources` limits a required, optional or forbidden tag to some resource
+types. The patterns are the ones rules and `ignore` take: type globs and
+`class:` patterns, which match a kind of resource on AWS, GCP and Azure.
+
+```yaml
+policy:
+  required:
+    - name: owner                      # every resource
+    - name: data-classification        # storage and databases, on every cloud
+      values: [public, internal, confidential]
+      resources: ["class:object_storage", "class:*_database"]
+    - name: backup-policy
+      resources: ["class:block_storage", "aws_efs_file_system"]
+  forbidden:
+    - name: public
+      values: ["true"]
+      resources: ["class:object_storage"]
+```
+
+A resource whose type matches none of the patterns gets no finding for the
+tag, and does not count in its statistics: the `by_tag` entry counts only the
+resources it applies to, carries the patterns as `resources`, and reads 100%
+when the scan found none. The terminal summary, the HTML report and the
+Markdown summary show the patterns next to the tag; in the HTML matrix, the
+cell of a type the tag does not apply to reads `n/a`. An unknown class or a
+malformed glob is rejected when the config loads.
+
+A tag that is both required and forbidden on some values keeps one finding per
+resource where both apply; where only one applies, that one is checked.
 
 ### Forbidden Tags
 
@@ -337,6 +377,11 @@ policy:
 <ParamField path="pattern" type="string">
   Regex matching the forbidden values. A value fails when it is in `values`
   or matches `pattern`.
+</ParamField>
+
+<ParamField path="resources" type="string[]" default="every resource">
+  Forbid the tag only on resource types matching one of these patterns. See
+  [Limiting a tag to some resources](#limiting-a-tag-to-some-resources).
 </ParamField>
 
 A resource carrying a forbidden tag gets a `FAILED` finding with reason

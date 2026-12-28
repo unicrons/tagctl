@@ -525,7 +525,9 @@ read the older key. `by_tag` counts, per policy tag, the resources where the tag
 is `present` or `missing`, and how many of the present ones are `invalid`. An optional tag only counts the resources
 that carry it: its `missing` is always 0, its `compliance_percent` is the share
 of those with a valid value, and it reports 100 when no resource carries it (the
-HTML report shows that tag as not used).
+HTML report shows that tag as not used). A tag the policy limits with
+[`resources`](/configuration#limiting-a-tag-to-some-resources) counts only the
+resources it applies to and lists its patterns under `resources`.
 
 ### Partial scans
 
