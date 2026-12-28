@@ -134,3 +134,40 @@ func TestClassNamed(t *testing.T) {
 		t.Error("an unknown class was found")
 	}
 }
+
+func TestClassesOfType(t *testing.T) {
+	cases := []struct {
+		resType string
+		want    []Membership
+	}{
+		{"aws_s3_bucket", []Membership{{Class: "object_storage", Cloud: CloudAWS}}},
+		{"google_storage_bucket", []Membership{{Class: "object_storage", Cloud: CloudGCP}}},
+		{"azurerm_storage_account", []Membership{{Class: "object_storage", Cloud: CloudAzure}}},
+		{"k8s_deployment", nil},
+	}
+	for _, tc := range cases {
+		if got := ClassesOfType(tc.resType); !slices.Equal(got, tc.want) {
+			t.Errorf("ClassesOfType(%s) = %v, want %v", tc.resType, got, tc.want)
+		}
+	}
+}
+
+func TestClassesOfType_CoversEveryTypeOfEveryClass(t *testing.T) {
+	for _, c := range Classes() {
+		for cloud, list := range map[string][]string{CloudAWS: c.AWS, CloudGCP: c.GCP, CloudAzure: c.Azure} {
+			for _, resType := range list {
+				if !slices.Contains(ClassesOfType(resType), (Membership{Class: c.Name, Cloud: cloud})) {
+					t.Errorf("ClassesOfType(%s) lacks %s on %s", resType, c.Name, cloud)
+				}
+			}
+		}
+	}
+}
+
+func TestCloudName(t *testing.T) {
+	for cloud, want := range map[string]string{CloudAWS: "AWS", CloudGCP: "GCP", CloudAzure: "Azure", "k8s": "k8s"} {
+		if got := CloudName(cloud); got != want {
+			t.Errorf("CloudName(%s) = %s, want %s", cloud, got, want)
+		}
+	}
+}

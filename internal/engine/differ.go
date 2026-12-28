@@ -3,6 +3,7 @@ package engine
 import (
 	"sort"
 
+	"github.com/unicrons/tagctl/internal/equivalence"
 	"github.com/unicrons/tagctl/internal/types"
 )
 
@@ -52,7 +53,46 @@ func Diff(baseline, current *types.ScanResult) *types.DiffResult {
 
 	diffTagStats(baseline, current, result)
 	diffAccountStats(baseline, current, result)
+	result.ByClass = diffClassStats(baseline, current)
 
+	return result
+}
+
+// diffClassStats pairs the per-class compliance of both scans, in class order
+// then AWS, GCP, Azure, whichever scan a row comes from.
+func diffClassStats(baseline, current *types.ScanResult) []types.ClassDelta {
+	type key struct{ class, cloud string }
+	deltas := map[key]*types.ClassDelta{}
+	var order []key
+	row := func(s types.ClassStats) *types.ClassDelta {
+		k := key{s.Class, s.Cloud}
+		if deltas[k] == nil {
+			deltas[k] = &types.ClassDelta{Class: s.Class, Cloud: s.Cloud}
+			order = append(order, k)
+		}
+		return deltas[k]
+	}
+	for _, s := range types.ComplianceByClass(baseline) {
+		d := row(s)
+		d.CompliancePctBefore, d.TotalBefore = s.CompliancePct, s.Total
+	}
+	for _, s := range types.ComplianceByClass(current) {
+		d := row(s)
+		d.CompliancePctAfter, d.TotalAfter = s.CompliancePct, s.Total
+	}
+
+	rank := map[key]int{}
+	for i, c := range equivalence.Classes() {
+		for j, cloud := range equivalence.Clouds {
+			rank[key{c.Name, cloud}] = i*len(equivalence.Clouds) + j
+		}
+	}
+	sort.Slice(order, func(i, j int) bool { return rank[order[i]] < rank[order[j]] })
+
+	result := make([]types.ClassDelta, 0, len(order))
+	for _, k := range order {
+		result = append(result, *deltas[k])
+	}
 	return result
 }
 

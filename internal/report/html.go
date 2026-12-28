@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/unicrons/tagctl/internal/equivalence"
 	"github.com/unicrons/tagctl/internal/types"
 )
 
@@ -42,8 +44,56 @@ type HTMLReport struct {
 	Accounts      []HTMLAccount
 	Tags          []HTMLTag
 	Matrix        []HTMLMatrixRow
+	ByClass       []HTMLClassRow
 	ByValue       []HTMLTagValues
 	Findings      []HTMLFinding
+}
+
+// HTMLClassRow is one resource class in the by-class table: the compliance of
+// its resources on each cloud.
+type HTMLClassRow struct {
+	Class     string
+	Resources int
+	// Clouds holds AWS, GCP and Azure, in that order.
+	Clouds []HTMLClassCell
+}
+
+// HTMLClassCell is the compliance of a class on one cloud. A cloud where the
+// scan found no resource of the class has Total 0.
+type HTMLClassCell struct {
+	Total     int
+	Compliant int
+	Pct       float64
+	Level     int
+}
+
+// htmlByClass lays out types.ComplianceByClass as one row per class, the
+// classes with the most resources first.
+func htmlByClass(scan *types.ScanResult) []HTMLClassRow {
+	var rows []HTMLClassRow
+	index := map[string]int{}
+	for _, s := range types.ComplianceByClass(scan) {
+		i, ok := index[s.Class]
+		if !ok {
+			i = len(rows)
+			index[s.Class] = i
+			rows = append(rows, HTMLClassRow{Class: s.Class, Clouds: make([]HTMLClassCell, len(equivalence.Clouds))})
+		}
+		rows[i].Resources += s.Total
+		rows[i].Clouds[slices.Index(equivalence.Clouds, s.Cloud)] = HTMLClassCell{
+			Total:     s.Total,
+			Compliant: s.Compliant,
+			Pct:       s.CompliancePct,
+			Level:     coverageLevel(int(s.CompliancePct)),
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].Resources != rows[j].Resources {
+			return rows[i].Resources > rows[j].Resources
+		}
+		return rows[i].Class < rows[j].Class
+	})
+	return rows
 }
 
 // HTMLTagValues groups the scanned resources by the value of one policy tag.
@@ -148,6 +198,7 @@ func BuildHTMLReport(scan *types.ScanResult, opts HTMLOptions) HTMLReport {
 	}
 	r.Regions = strings.Join(uniqueRegions(findings), ", ")
 	r.Matrix = htmlMatrix(findings, r.Tags)
+	r.ByClass = htmlByClass(scan)
 
 	var groups map[string]string
 	r.ByValue, groups = htmlByValue(findings, r.Tags)

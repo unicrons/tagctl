@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
 	"github.com/unicrons/tagctl/internal/engine"
+	"github.com/unicrons/tagctl/internal/equivalence"
 	"github.com/unicrons/tagctl/internal/types"
 )
 
@@ -245,6 +247,63 @@ func printDiffTable(result *types.DiffResult, baselinePath, currentPath string) 
 	}
 
 	printTagDeltas(result)
+	printClassDeltas(result)
+}
+
+// printClassDeltas lists the resource classes whose compliance moved on a
+// cloud, or that gained or lost resources there, worst first.
+func printClassDeltas(result *types.DiffResult) {
+	moved := make([]types.ClassDelta, 0, len(result.ByClass))
+	for _, delta := range result.ByClass {
+		if delta.Delta() != 0 || delta.TotalBefore != delta.TotalAfter {
+			moved = append(moved, delta)
+		}
+	}
+	if len(moved) == 0 {
+		return
+	}
+
+	// Rows on both sides first, worst first; then classes new or gone on a cloud.
+	both := func(d types.ClassDelta) bool { return d.TotalBefore > 0 && d.TotalAfter > 0 }
+	sort.SliceStable(moved, func(i, j int) bool {
+		if both(moved[i]) != both(moved[j]) {
+			return both(moved[i])
+		}
+		return both(moved[i]) && moved[i].Delta() < moved[j].Delta()
+	})
+
+	fmt.Println("By class:")
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	for _, delta := range moved {
+		fmt.Fprintf(w, "  %s\t%s\t%s → %s\t(%s)\n",
+			delta.Class, equivalence.CloudName(delta.Cloud),
+			classCell(delta.CompliancePctBefore, delta.TotalBefore),
+			classCell(delta.CompliancePctAfter, delta.TotalAfter),
+			classChange(delta))
+	}
+	_ = w.Flush()
+	fmt.Println()
+}
+
+// classChange is the change column of a class row: the move in compliance,
+// or whether the class is new or gone on that cloud.
+func classChange(d types.ClassDelta) string {
+	switch {
+	case d.TotalBefore == 0:
+		return "new"
+	case d.TotalAfter == 0:
+		return "gone"
+	}
+	return signedPct(d.Delta())
+}
+
+// classCell formats the compliance of a class on a cloud: its percentage and
+// resource count, or a dash when the scan found none.
+func classCell(pct float64, total int) string {
+	if total == 0 {
+		return "—"
+	}
+	return fmt.Sprintf("%.1f%% of %d", pct, total)
 }
 
 // printTagDeltas lists the tags whose compliance moved, worst first.

@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -205,6 +206,63 @@ func TestBuildHTMLReport_MatrixMarksTagsOutsideTheirScope(t *testing.T) {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("HTML misses %q", want)
 		}
+	}
+}
+
+func TestBuildHTMLReport_ByClass(t *testing.T) {
+	scan := scanOf(
+		passed("b-1", "aws_s3_bucket", "123", tagOwner),
+		failed("b-2", "aws_s3_bucket", "123", tagOwner, types.ReasonMissing),
+		passed("g-1", "google_storage_bucket", "p", tagOwner),
+		passed("g-2", "google_storage_bucket", "p", tagOwner),
+		failed("a-1", "azurerm_storage_account", "s", tagOwner, types.ReasonMissing),
+		passed("i-1", "aws_instance", "123", tagOwner),
+		failed("k-1", "k8s_deployment", "c", tagOwner, types.ReasonMissing),
+	)
+
+	r := BuildHTMLReport(scan, HTMLOptions{})
+
+	if len(r.ByClass) != 2 || r.ByClass[0].Class != "object_storage" || r.ByClass[1].Class != "virtual_machine" {
+		t.Fatalf("by-class rows = %+v, want object_storage then virtual_machine", r.ByClass)
+	}
+	storage := r.ByClass[0]
+	if storage.Resources != 5 {
+		t.Errorf("object_storage resources = %d, want 5", storage.Resources)
+	}
+	want := []HTMLClassCell{
+		{Total: 2, Compliant: 1, Pct: 50, Level: coverageLevel(50)},
+		{Total: 2, Compliant: 2, Pct: 100, Level: coverageLevel(100)},
+		{Total: 1, Compliant: 0, Pct: 0, Level: 0},
+	}
+	if !reflect.DeepEqual(storage.Clouds, want) {
+		t.Errorf("object_storage cells = %+v, want %+v", storage.Clouds, want)
+	}
+	if vm := r.ByClass[1]; vm.Clouds[0].Total != 1 || vm.Clouds[1].Total != 0 || vm.Clouds[2].Total != 0 {
+		t.Errorf("virtual_machine cells = %+v, want AWS only", vm.Clouds)
+	}
+
+	var buf bytes.Buffer
+	if err := WriteHTML(&buf, scan, HTMLOptions{}); err != nil {
+		t.Fatalf("WriteHTML() error = %v", err)
+	}
+	for _, want := range []string{`id="by-class"`, `title="1 of 2 compliant">50%<small>1 / 2</small>`, `class="c none"`} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("HTML misses %q", want)
+		}
+	}
+}
+
+func TestBuildHTMLReport_NoByClassWithoutClassedTypes(t *testing.T) {
+	r := BuildHTMLReport(scanOf(failed("k-1", "k8s_deployment", "c", tagOwner, types.ReasonMissing)), HTMLOptions{})
+	if len(r.ByClass) != 0 {
+		t.Errorf("by-class rows = %+v, want none", r.ByClass)
+	}
+	var buf bytes.Buffer
+	if err := WriteHTML(&buf, scanOf(), HTMLOptions{}); err != nil {
+		t.Fatalf("WriteHTML() error = %v", err)
+	}
+	if strings.Contains(buf.String(), `id="by-class"`) {
+		t.Error("HTML has a by-class section without resources in a class")
 	}
 }
 

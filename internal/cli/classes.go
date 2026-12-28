@@ -146,7 +146,7 @@ func printClassTypes(w io.Writer, classes []equivalence.Class) {
 		for _, cloud := range []struct {
 			name  string
 			types []string
-		}{{"AWS", c.AWS}, {"GCP", c.GCP}, {"Azure", c.Azure}} {
+		}{{equivalence.NameAWS, c.AWS}, {equivalence.NameGCP, c.GCP}, {equivalence.NameAzure, c.Azure}} {
 			list := "none"
 			if len(cloud.types) > 0 {
 				list = strings.Join(cloud.types, ", ")

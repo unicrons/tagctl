@@ -414,6 +414,9 @@ config loads, with the closest name when it looks like a typo:
 rules.defaults[0]: resource: unknown resource class "objet_storage" (did you mean object_storage?): tagctl classes lists them
 ```
 
+The HTML report and `tagctl diff` show compliance per class and cloud, so the
+same kind of resource can be compared across AWS, GCP and Azure.
+
 Policy tags take the same patterns in
 [`resources`](/configuration#limiting-a-tag-to-some-resources), to require a
 tag on one kind of resource only.
