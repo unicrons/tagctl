@@ -13,6 +13,10 @@ type Service struct {
 	Type string
 	// Note qualifies the match, or says why it cannot be tagged.
 	Note string
+	// Outside marks a related service that is not the same kind of resource
+	// (the bucket an archive tier lives in): it is listed, but its type is
+	// left out of the resource class of the entry.
+	Outside bool
 }
 
 // Entry is one AWS type and its counterparts.
@@ -44,6 +48,11 @@ func g(tfType, name string) Service { return Service{Name: name, Type: tfType} }
 func gn(tfType, name, note string) Service { return Service{Name: name, Type: tfType, Note: note} }
 
 func n(name, note string) Service { return Service{Name: name, Note: note} }
+
+// gx is a tagged service related to the AWS one but outside its class.
+func gx(tfType, name, note string) Service {
+	return Service{Name: name, Type: tfType, Note: note, Outside: true}
+}
 
 // Common reasons a counterpart cannot be tagged.
 const (
@@ -132,7 +141,7 @@ var Entries = []Entry{
 		[]Service{n("Cloud NAT", "configured on a Cloud Router, which holds no labels")},
 		[]Service{g("azurerm_nat_gateway", "NAT Gateway")}},
 	{Network, "VPC Endpoint", "aws_vpc_endpoint",
-		[]Service{gn("google_compute_forwarding_rule", "Private Service Connect endpoint", "a PSC endpoint is a forwarding rule")},
+		[]Service{gx("google_compute_forwarding_rule", "Private Service Connect endpoint", "a PSC endpoint is a forwarding rule, the type of load balancers too")},
 		[]Service{g("azurerm_private_endpoint", "Private Endpoint")}},
 	{Network, "Elastic IP", "aws_eip",
 		[]Service{g("google_compute_address", "Static external IP address"), g("google_compute_global_address", "Global static IP address")},
@@ -165,7 +174,7 @@ var Entries = []Entry{
 		[]Service{g("google_network_security_firewall_endpoint", "Cloud NGFW firewall endpoint"), g("google_network_security_firewall_endpoint_association", "Cloud NGFW endpoint association")},
 		[]Service{g("azurerm_firewall", "Azure Firewall"), g("azurerm_firewall_policy", "Firewall policy")}},
 	{Network, "Global Accelerator", "aws_globalaccelerator_accelerator",
-		[]Service{gn("google_compute_global_forwarding_rule", "Global external load balancer", "anycast IPs on the Premium tier")},
+		[]Service{gx("google_compute_global_forwarding_rule", "Global external load balancer", "anycast IPs on the Premium tier")},
 		[]Service{g("azurerm_traffic_manager_profile", "Traffic Manager profile"), g("azurerm_cdn_frontdoor_profile", "Front Door profile")}},
 	{Network, "WAF Classic Web ACL (regional)", "aws_wafregional_web_acl",
 		[]Service{g("google_compute_security_policy", "Cloud Armor security policy")},
@@ -177,7 +186,7 @@ var Entries = []Entry{
 		[]Service{g("google_compute_security_policy", "Cloud Armor security policy")},
 		[]Service{g("azurerm_web_application_firewall_policy", "Application Gateway WAF policy"), g("azurerm_cdn_frontdoor_firewall_policy", "Front Door WAF policy")}},
 	{Network, "Shield Advanced Protection", "aws_shield_protection",
-		[]Service{gn("google_compute_security_policy", "Cloud Armor (adaptive protection)", "DDoS protection is configured on the security policy")},
+		[]Service{gx("google_compute_security_policy", "Cloud Armor (adaptive protection)", "DDoS protection is configured on the security policy")},
 		[]Service{g("azurerm_network_ddos_protection_plan", "DDoS Protection plan")}},
 
 	// Storage and databases
@@ -186,7 +195,7 @@ var Entries = []Entry{
 		[]Service{g("azurerm_storage_account", "Storage account (Blob)")}},
 	{Storage, "EFS File System", "aws_efs_file_system",
 		[]Service{g("google_filestore_instance", "Filestore instance")},
-		[]Service{gn("azurerm_storage_account", "Storage account (Azure Files)", "file shares are children of the account; the account carries the tags")}},
+		[]Service{gx("azurerm_storage_account", "Storage account (Azure Files)", "file shares are children of the account; the account carries the tags")}},
 	{Storage, "FSx File System", "aws_fsx_file_system",
 		[]Service{g("google_netapp_storage_pool", "NetApp Volumes storage pool"), g("google_netapp_volume", "NetApp Volumes volume")},
 		[]Service{g("azurerm_netapp_account", "Azure NetApp Files account"), g("azurerm_netapp_pool", "NetApp capacity pool"), g("azurerm_netapp_volume", "NetApp volume")}},
@@ -227,31 +236,31 @@ var Entries = []Entry{
 		[]Service{g("google_database_migration_service_migration_job", "Database Migration Service job"), g("google_datastream_stream", "Datastream stream (CDC)")},
 		[]Service{g("azurerm_database_migration_service", "Database Migration Service")}},
 	{Storage, "Glacier Vault", "aws_glacier_vault",
-		[]Service{gn("google_storage_bucket", "Cloud Storage bucket (Archive class)", "archive is a storage class of a bucket")},
-		[]Service{gn("azurerm_storage_account", "Storage account (Archive tier)", "archive is an access tier of blobs")}},
+		[]Service{gx("google_storage_bucket", "Cloud Storage bucket (Archive class)", "archive is a storage class of a bucket")},
+		[]Service{gx("azurerm_storage_account", "Storage account (Archive tier)", "archive is an access tier of blobs")}},
 	{Storage, "Storage Gateway", "aws_storagegateway_gateway",
 		[]Service{n("No hybrid storage gateway", noEquivalent)},
 		[]Service{g("azurerm_storage_sync", "Azure File Sync service")}},
 	{Storage, "Transfer Family Server", "aws_transfer_server",
 		[]Service{n("No managed SFTP service", noEquivalent)},
-		[]Service{gn("azurerm_storage_account", "Storage account (SFTP)", "SFTP is a feature of the storage account")}},
+		[]Service{gx("azurerm_storage_account", "Storage account (SFTP)", "SFTP is a feature of the storage account")}},
 	{Storage, "DataSync Task", "aws_datasync_task",
 		[]Service{n("Storage Transfer Service job", noLabelsGCP)},
 		[]Service{g("azurerm_storage_mover", "Storage Mover")}},
 	{Storage, "DLM Lifecycle Policy", "aws_dlm_lifecycle_policy",
 		[]Service{n("Snapshot schedule (resource policy)", noLabelsGCP)},
-		[]Service{gn("azurerm_data_protection_backup_vault", "Backup vault policies", "backup policies are children of the vault")}},
+		[]Service{gx("azurerm_data_protection_backup_vault", "Backup vault policies", "backup policies are children of the vault")}},
 
 	// Data and analytics
 	{Analytics, "Kinesis Data Stream", "aws_kinesis_stream",
 		[]Service{g("google_pubsub_topic", "Pub/Sub topic")},
 		[]Service{g("azurerm_eventhub_namespace", "Event Hubs namespace")}},
 	{Analytics, "Kinesis Data Firehose Stream", "aws_kinesis_firehose_delivery_stream",
-		[]Service{gn("google_pubsub_subscription", "Pub/Sub BigQuery or Cloud Storage subscription", "delivery straight to BigQuery or Cloud Storage")},
+		[]Service{gx("google_pubsub_subscription", "Pub/Sub BigQuery or Cloud Storage subscription", "delivery straight to BigQuery or Cloud Storage")},
 		[]Service{g("azurerm_stream_analytics_job", "Stream Analytics job")}},
 	{Analytics, "MSK Cluster", "aws_msk_cluster",
 		[]Service{g("google_managed_kafka_cluster", "Managed Service for Apache Kafka cluster")},
-		[]Service{gn("azurerm_eventhub_namespace", "Event Hubs (Kafka endpoint)", "Event Hubs speaks the Kafka protocol"), g("azurerm_hdinsight_hadoop_cluster", "HDInsight cluster")}},
+		[]Service{gn("azurerm_eventhub_namespace", "Event Hubs (Kafka endpoint)", "Event Hubs speaks the Kafka protocol"), gx("azurerm_hdinsight_hadoop_cluster", "HDInsight Kafka cluster", "HDInsight clusters of every kind share the type")}},
 	{Analytics, "Glue Job", "aws_glue_job",
 		[]Service{g("google_data_fusion_instance", "Cloud Data Fusion instance"), n("Dataflow job", "labels are set when the job starts and cannot be changed")},
 		[]Service{g("azurerm_data_factory", "Data Factory")}},
@@ -272,7 +281,7 @@ var Entries = []Entry{
 		[]Service{g("azurerm_data_factory", "Data Factory")}},
 	{Analytics, "Bedrock Guardrail", "aws_bedrock_guardrail",
 		[]Service{g("google_model_armor_template", "Model Armor template")},
-		[]Service{gn("azurerm_cognitive_account", "Azure AI Content Safety", "a Cognitive Services account of kind ContentSafety")}},
+		[]Service{gx("azurerm_cognitive_account", "Azure AI Content Safety", "a Cognitive Services account of kind ContentSafety, the type of every AI service")}},
 
 	// Messaging and application integration
 	{Messaging, "SNS Topic", "aws_sns_topic",
@@ -312,7 +321,7 @@ var Entries = []Entry{
 		[]Service{g("azurerm_monitor_metric_alert", "Azure Monitor metric alert")}},
 	{Ops, "CloudWatch Composite Alarm", "aws_cloudwatch_composite_alarm",
 		[]Service{gn("google_monitoring_alert_policy", "Cloud Monitoring alert policy", "several conditions combined in one policy")},
-		[]Service{gn("azurerm_monitor_scheduled_query_rules_alert_v2", "Log search alert rule", "conditions combined in one query"), g("azurerm_monitor_action_group", "Action group")}},
+		[]Service{gn("azurerm_monitor_scheduled_query_rules_alert_v2", "Log search alert rule", "conditions combined in one query"), gx("azurerm_monitor_action_group", "Action group", "the notification targets of the alerts")}},
 	{Ops, "CloudFormation Stack", "aws_cloudformation_stack",
 		[]Service{g("google_infra_manager_deployment", "Infrastructure Manager deployment")},
 		[]Service{n("ARM deployment / deployment stack", "deployments are not listed as resources")}},
@@ -356,7 +365,7 @@ var Entries = []Entry{
 		[]Service{n("Workload Identity Federation pool", noLabelsGCP)},
 		[]Service{n("Workload identity federation", "a setting of an identity, outside Azure Resource Manager tags")}},
 	{Ops, "SSM Parameter", "aws_ssm_parameter",
-		[]Service{g("google_parameter_manager_parameter", "Parameter Manager parameter"), gn("google_secret_manager_secret", "Secret Manager secret", "for SecureString parameters")},
+		[]Service{g("google_parameter_manager_parameter", "Parameter Manager parameter"), gx("google_secret_manager_secret", "Secret Manager secret", "for SecureString parameters")},
 		[]Service{g("azurerm_app_configuration", "App Configuration store")}},
 	{Ops, "SSM Document (owned)", "aws_ssm_document",
 		[]Service{n("OS Config patch deployment", noLabelsGCP)},

@@ -381,9 +381,52 @@ rules:
 | `aws_s3_*` | S3 buckets and related |
 | `aws_*_group` | Security groups, log groups, Auto Scaling groups... |
 | `k8s_*` | All Kubernetes resources (values must be [valid label values](/providers/kubernetes#limits), unless the cluster has [`annotations: true`](/providers/kubernetes#annotations)) |
+| `class:object_storage` | S3 buckets, Cloud Storage buckets and Azure storage accounts: one [resource class](#resource-classes) on every cloud |
+| `class:*_database` | Every database class (relational, NoSQL, document, graph) |
 
 Patterns use Go `path.Match` syntax (`*`, `?`, `[...]`); a malformed one is
 rejected when the config loads.
+
+### Resource classes
+
+A `class:` pattern names a kind of resource instead of a type, and matches its
+types on AWS, GCP and Azure. One rule then covers the three clouds:
+
+```yaml
+rules:
+  defaults:
+    - resource: "class:object_storage"   # aws_s3_bucket, google_storage_bucket, azurerm_storage_account
+      when:
+        tag:data-classification: absent
+      set:
+        data-classification: internal
+  inherit:
+    - resource: "class:block_storage"    # EBS volumes, Persistent Disks, managed disks
+      tags: [owner, environment]
+```
+
+What follows `class:` is a `path.Match` glob over class names:
+`class:*_database` matches `relational_database`, `nosql_database`,
+`document_database` and `graph_database`. An unknown class is rejected when the
+config loads, with the closest name when it looks like a typo:
+
+```
+rules.defaults[0]: resource: unknown resource class "objet_storage" (did you mean object_storage?): tagctl classes lists them
+```
+
+Classes are taken from the [cross-cloud equivalence](/providers/equivalence#resource-classes):
+each one gathers the AWS types that do the same job and their GCP and Azure
+counterparts. `tagctl classes` lists them, `tagctl classes object_storage`
+prints the types of one, and `tagctl classes --type google_storage_bucket` the
+classes a type belongs to. A class matches only the types it lists: an Azure
+type tagctl names after its ARM type (`azure_<namespace>_<type>`) or a
+Kubernetes resource is in no class.
+
+<Note>
+  A class is as wide as the types it holds. On Azure, function apps share the
+  App Service type with web apps, so `class:serverless_function` also matches
+  web apps; `tagctl classes <name>` shows exactly what a class covers.
+</Note>
 
 ### Conditions
 

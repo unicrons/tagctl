@@ -8,7 +8,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -16,6 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/unicrons/tagctl/internal/equivalence"
 	"github.com/unicrons/tagctl/internal/types"
 )
 
@@ -1079,13 +1079,10 @@ func (ig IgnoreConfig) validate() error {
 	return nil
 }
 
-// validateGlob rejects resource type patterns that path.Match, which the
-// engine matches them with, cannot parse.
+// validateGlob rejects resource patterns the engine cannot match: a glob
+// path.Match cannot parse, or a class: pattern that names no class.
 func validateGlob(pattern string) error {
-	if _, err := path.Match(pattern, ""); err != nil {
-		return fmt.Errorf("invalid glob %q: %w", pattern, err)
-	}
-	return nil
+	return equivalence.ValidatePattern(pattern)
 }
 
 // validateAWS checks each AWS account entry. An account may omit profile to

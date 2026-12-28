@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/unicrons/tagctl/internal/config"
@@ -72,6 +73,53 @@ func TestRealScanner_OnlyTypes(t *testing.T) {
 				t.Errorf("scanned types = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRealScanner_ClassPatterns(t *testing.T) {
+	resources := []types.Resource{
+		typed("b-1", "aws_s3_bucket"),
+		typed("b-2", "google_storage_bucket"),
+		typed("b-3", "azurerm_storage_account"),
+		typed("db-1", "aws_db_instance"),
+		typed("db-2", "google_sql_database_instance"),
+		typed("i-1", "aws_instance"),
+	}
+	policy := config.PolicyConfig{Required: []config.TagRequirement{{Name: "owner"}}}
+
+	tests := []struct {
+		name             string
+		patterns, ignore []string
+		want             []string
+	}{
+		{name: "a class covers its types on every cloud", patterns: []string{"class:object_storage"},
+			want: []string{"aws_s3_bucket", "azurerm_storage_account", "google_storage_bucket"}},
+		{name: "a class glob", patterns: []string{"class:*_database"}, want: []string{"aws_db_instance", "google_sql_database_instance"}},
+		{name: "classes and globs mix", patterns: []string{"class:relational_database", "aws_instance"},
+			want: []string{"aws_db_instance", "aws_instance", "google_sql_database_instance"}},
+		{name: "ignore takes classes too", ignore: []string{"class:object_storage"},
+			want: []string{"aws_db_instance", "aws_instance", "google_sql_database_instance"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scanner, err := NewScanner([]provider.Provider{listProvider{resources: resources}}, policy, config.IgnoreConfig{Resources: tt.ignore})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = scanner.OnlyTypes(tt.patterns); err != nil {
+				t.Fatal(err)
+			}
+			if got := scannedTypes(t, scanner); !slices.Equal(got, tt.want) {
+				t.Errorf("scanned types = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRealScanner_OnlyTypesRejectsUnknownClasses(t *testing.T) {
+	scanner := newTestScanner(t)
+	if err := scanner.OnlyTypes([]string{"class:objet_storage"}); err == nil || !strings.Contains(err.Error(), "did you mean object_storage?") {
+		t.Errorf("OnlyTypes(unknown class) error = %v", err)
 	}
 }
 

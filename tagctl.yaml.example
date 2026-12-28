@@ -168,6 +168,8 @@ ignore:
   resources:
     - "aws_cloudwatch_*"
     - "aws_iam_*"
+    # A class skips one kind of resource on every cloud (tagctl classes)
+    # - "class:metric_alert"
 
   # Skip resources with these tags
   tags:

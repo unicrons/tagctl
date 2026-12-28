@@ -235,7 +235,7 @@ tagctl scan k8s --context prod --namespace app
 </ParamField>
 
 <ParamField path="--resource-type" type="string[]" default="every type">
-  Only evaluate and report resource types matching this glob (`aws_s3_*`, `aws_instance`); repeat the flag to add more. The syntax is the one `ignore.resources` uses (Go `path.Match`: `*`, `?`, `[a-z]`), a comma is not a separator, and a malformed glob is rejected before anything is scanned. `ignore` rules still apply to what is left. See [Scanning some resource types](#scanning-some-resource-types)
+  Only evaluate and report resource types matching this glob (`aws_s3_*`, `aws_instance`) or [resource class](/rules#resource-classes) (`class:object_storage`); repeat the flag to add more. The syntax is the one `ignore.resources` uses (Go `path.Match`: `*`, `?`, `[a-z]`), a comma is not a separator, and a malformed glob is rejected before anything is scanned. `ignore` rules still apply to what is left. See [Scanning some resource types](#scanning-some-resource-types)
 </ParamField>
 
 <ParamField path="--profile, -p" type="string">
@@ -434,6 +434,9 @@ visible before anything is written.
 
 ```bash
 tagctl scan --resource-type 'aws_s3_*' --resource-type aws_instance
+
+# Object storage and databases on every configured cloud
+tagctl scan --resource-type class:object_storage --resource-type 'class:*_database'
 ```
 
 `--resource-type` filters the resources after discovery: every service is
@@ -1080,6 +1083,38 @@ pinning advice.
 | 0 | Evaluation completed, and every requested gate passed |
 | 1 | A gate (`--fail-under`, `--fail-on-new`) failed |
 | 2 | Error loading resources, policy or baseline, or writing a report |
+
+## tagctl classes
+
+List the [resource classes](/rules#resource-classes): kinds of resource with
+their Terraform types on AWS, GCP and Azure, for `class:` patterns in rules,
+`ignore.resources` and `scan --resource-type`. It reads no config and calls no
+cloud.
+
+```bash
+tagctl classes                              # every class and its number of types per cloud
+tagctl classes object_storage '*_database'  # the types of these classes (names or globs)
+tagctl classes --type google_storage_bucket # the classes a type belongs to
+tagctl classes -o json                      # every class and its types, for a script
+```
+
+| Flag | Meaning |
+|------|---------|
+| `--type` | List the classes this resource type belongs to. Cannot be combined with class names |
+| `-o` | `table` (default) or `json` |
+
+```
+$ tagctl classes object_storage
+class:object_storage: Object storage buckets and accounts
+  AWS    aws_s3_bucket
+  GCP    google_storage_bucket
+  Azure  azurerm_storage_account
+```
+
+The JSON output is a list of `{"name", "description", "pattern", "aws", "gcp",
+"azure"}`, where `pattern` is the `class:` pattern and each cloud holds a list,
+empty when the class has no type there. An unknown class name fails with the
+closest one when it looks like a typo, and a `--type` in no class fails too.
 
 ## tagctl auth
 
